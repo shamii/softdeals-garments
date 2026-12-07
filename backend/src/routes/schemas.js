@@ -1,0 +1,140 @@
+const { z, objectId } = require('../middleware/validate');
+const { SIZES } = require('../models/Product');
+const { PAYMENT_METHODS } = require('../models/Sale');
+const { MOVEMENT_TYPES } = require('../models/StockMovement');
+
+// multipart/form-data sends everything as strings; these coerce safely.
+const bool = z.preprocess((v) => (v === 'true' || v === '1' ? true : v === 'false' || v === '0' ? false : v), z.boolean());
+const money = z.coerce.number({ invalid_type_error: 'Must be a number' }).min(0, 'Cannot be negative').max(10_000_000);
+const int = (min = 0) => z.coerce.number().int('Must be a whole number').min(min);
+const str = (max) => z.string().trim().max(max);
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+const listQuery = { page: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(200).optional() };
+
+const product = {
+  name: str(120).min(2, 'Name is too short'),
+  category: str(60).min(1, 'Category is required'),
+  brand: str(60).optional(),
+  size: z.enum(SIZES, { errorMap: () => ({ message: `Size must be one of ${SIZES.join(', ')}` }) }),
+  color: str(40).optional(),
+  purchasePrice: money,
+  sellingPrice: money,
+  discount: z.coerce.number().min(0).max(100, 'Discount is a percentage (0-100)').optional(),
+  quantity: int(0).optional(),
+  lowStockThreshold: int(0).optional(),
+  description: str(2000).optional(),
+};
+
+module.exports = {
+  login: z.object({ email: z.string().trim().toLowerCase().email('Enter a valid email'), password: z.string().min(1, 'Password is required') }),
+  changePassword: z.object({
+    currentPassword: z.string().min(1),
+    newPassword: z
+      .string()
+      .min(8, 'New password must be at least 8 characters')
+      .regex(/[A-Za-z]/, 'Include at least one letter')
+      .regex(/\d/, 'Include at least one number'),
+  }),
+
+  productCreate: z.object(product),
+  // Code and quantity are NOT editable here: codes are permanent, stock moves via inventory endpoints.
+  productUpdate: z
+    .object({ ...Object.fromEntries(Object.entries(product).filter(([k]) => k !== 'quantity').map(([k, v]) => [k, v.optional()])), removeImage: bool.optional() })
+    .strict('Unknown field (product code and stock cannot be edited here)'),
+  productPrice: z
+    .object({ purchasePrice: money.optional(), sellingPrice: money.optional(), discount: z.coerce.number().min(0).max(100).optional() })
+    .refine((v) => Object.values(v).some((x) => x !== undefined), 'Provide at least one price to update'),
+  // Percentage change applied to every product's selling price (negative = decrease).
+  productBulkPrice: z.object({
+    percent: z.coerce
+      .number({ invalid_type_error: 'Enter a percentage' })
+      .min(-90, 'Cannot decrease by more than 90%')
+      .max(500, 'Cannot increase by more than 500%')
+      .refine((v) => v !== 0, 'Percentage cannot be 0'),
+  }),
+  productQuery: z.object({
+    ...listQuery,
+    search: str(100).optional(),
+    category: str(60).optional(),
+    size: z.enum(SIZES).optional(),
+    stock: z.enum(['in', 'low', 'out']).optional(),
+    sort: z.enum(['newest', 'oldest', 'name', 'code', 'price_asc', 'price_desc', 'stock_asc', 'stock_desc']).optional(),
+  }),
+
+  restock: z.object({ quantity: int(1), purchasePrice: money.optional(), note: str(300).optional() }),
+  adjust: z.object({ direction: z.enum(['IN', 'OUT']), quantity: int(1), reason: str(300).min(3, 'Reason is required') }),
+  movementQuery: z.object({
+    ...listQuery,
+    product: objectId.optional(),
+    type: z.enum(MOVEMENT_TYPES).optional(),
+    search: str(100).optional(),
+    from: dateStr.optional(),
+    to: dateStr.optional(),
+  }),
+
+  saleCreate: z.object({
+    items: z
+      .array(
+        z.object({
+          productId: objectId,
+          quantity: z.number().int().min(1, 'Quantity must be at least 1').max(10000),
+          discountType: z.enum(['percent', 'flat']).optional(),
+          discountValue: z.number().min(0).optional(),
+        })
+      )
+      .min(1, 'Add at least one product to the bill')
+      .max(200),
+    customerId: objectId.optional(),
+    customer: z.object({ name: str(80).optional(), mobile: z.string().regex(/^\d{10,15}$/, 'Mobile must be 10-15 digits') }).optional(),
+    overallDiscountType: z.enum(['percent', 'flat']).optional(),
+    overallDiscountValue: z.number().min(0).optional(),
+    gstEnabled: z.boolean().optional(),
+    gstRate: z.number().min(0).max(28).optional(),
+    paymentMethod: z.enum(PAYMENT_METHODS),
+    paymentReference: str(100).optional(),
+    amountReceived: z.number().min(0).optional(),
+    notes: str(500).optional(),
+  }),
+  saleCancel: z.object({ reason: str(300).min(3, 'Please give a reason for cancelling') }),
+  saleQuery: z.object({
+    ...listQuery,
+    search: str(100).optional(),
+    from: dateStr.optional(),
+    to: dateStr.optional(),
+    status: z.enum(['COMPLETED', 'CANCELLED']).optional(),
+    paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+    customer: objectId.optional(),
+  }),
+
+  customer: z.object({
+    name: str(80).min(2, 'Name is required'),
+    mobile: z.string().trim().regex(/^\d{10,15}$/, 'Mobile must be 10-15 digits'),
+    email: z.union([z.literal(''), z.string().trim().toLowerCase().email('Invalid email')]).optional(),
+    address: str(300).optional(),
+    notes: str(500).optional(),
+  }),
+  customerQuery: z.object({ ...listQuery, search: str(100).optional(), sort: z.enum(['spent', 'recent', 'name', 'newest']).optional() }),
+
+  settings: z
+    .object({
+      shopName: str(80).min(1),
+      tagline: str(120),
+      address: str(300),
+      phone: str(40),
+      email: z.union([z.literal(''), z.string().trim().email()]),
+      gstin: z.union([z.literal(''), z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 characters')]),
+      gstEnabled: bool,
+      gstRate: z.coerce.number().min(0).max(28),
+      invoicePrefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/, 'Prefix: 1-8 letters/numbers'),
+      invoiceFooter: str(200),
+      returnPolicy: str(300),
+      defaultPrintFormat: z.enum(['thermal', 'a4']),
+      loyaltyEnabled: bool,
+      loyaltyAmountPerPoint: z.coerce.number().min(1),
+      defaultLowStockThreshold: int(0),
+      removeLogo: bool,
+    })
+    .partial(),
+
+  reportQuery: z.object({ period: z.enum(['daily', 'weekly', 'monthly']).optional(), from: dateStr.optional(), to: dateStr.optional() }),
+};

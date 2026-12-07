@@ -1,0 +1,72 @@
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const { asyncHandler: h } = require('../utils/helpers');
+const { validate, idParams, z } = require('../middleware/validate');
+const { protect, requireRole } = require('../middleware/auth');
+const { upload } = require('../middleware/upload');
+const s = require('./schemas');
+
+const auth = require('../controllers/authController');
+const products = require('../controllers/productController');
+const inventory = require('../controllers/inventoryController');
+const sales = require('../controllers/saleController');
+const customers = require('../controllers/customerController');
+const settings = require('../controllers/settingController');
+const reports = require('../controllers/reportController');
+
+const router = express.Router();
+const adminOnly = requireRole('admin');
+
+router.get('/health', (_req, res) => res.json({ success: true, status: 'ok', time: new Date().toISOString() }));
+
+// ---------- Auth ----------
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { success: false, message: 'Too many login attempts. Try again in 15 minutes.' } });
+router.post('/auth/login', loginLimiter, validate({ body: s.login }), h(auth.login));
+router.get('/auth/me', protect, h(auth.me));
+router.post('/auth/logout', protect, h(auth.logout));
+router.put('/auth/password', protect, validate({ body: s.changePassword }), h(auth.changePassword));
+
+// Everything below requires login.
+router.use(protect);
+
+// ---------- Products ----------
+router.get('/products', validate({ query: s.productQuery }), h(products.list));
+router.get('/products/lookup', h(products.lookup));
+router.get('/products/categories', h(products.categories));
+router.get('/products/:id', validate({ params: idParams }), h(products.get));
+router.post('/products', adminOnly, upload.single('image'), validate({ body: s.productCreate }), h(products.create));
+router.post('/products/bulk-price', adminOnly, validate({ body: s.productBulkPrice }), h(products.bulkPrice));
+router.put('/products/:id', adminOnly, upload.single('image'), validate({ params: idParams, body: s.productUpdate }), h(products.update));
+router.patch('/products/:id/price', adminOnly, validate({ params: idParams, body: s.productPrice }), h(products.updatePrice));
+router.delete('/products/:id', adminOnly, validate({ params: idParams }), h(products.remove));
+
+// ---------- Inventory ----------
+router.get('/inventory/summary', h(inventory.summary));
+router.get('/inventory/low-stock', h(inventory.lowStock));
+router.get('/inventory/movements', validate({ query: s.movementQuery }), h(inventory.movements));
+router.post('/inventory/:id/restock', adminOnly, validate({ params: idParams, body: s.restock }), h(inventory.restock));
+router.post('/inventory/:id/adjust', adminOnly, validate({ params: idParams, body: s.adjust }), h(inventory.adjust));
+
+// ---------- Sales / POS ----------
+router.get('/sales', validate({ query: s.saleQuery }), h(sales.list));
+router.post('/sales', validate({ body: s.saleCreate }), h(sales.create));
+router.get('/sales/:id', validate({ params: z.object({ id: z.string().trim().min(1).max(40) }) }), h(sales.get));
+router.post('/sales/:id/cancel', adminOnly, validate({ params: idParams, body: s.saleCancel }), h(sales.cancel));
+
+// ---------- Customers ----------
+router.get('/customers', validate({ query: s.customerQuery }), h(customers.list));
+router.get('/customers/mobile/:mobile', validate({ params: z.object({ mobile: z.string().regex(/^\d{10,15}$/) }) }), h(customers.findByMobile));
+router.get('/customers/:id', validate({ params: idParams }), h(customers.get));
+router.post('/customers', validate({ body: s.customer }), h(customers.create));
+router.put('/customers/:id', validate({ params: idParams, body: s.customer.partial() }), h(customers.update));
+router.delete('/customers/:id', adminOnly, validate({ params: idParams }), h(customers.remove));
+
+// ---------- Reports ----------
+router.get('/reports/dashboard', h(reports.dashboard));
+router.get('/reports/sales', validate({ query: s.reportQuery }), h(reports.sales));
+
+// ---------- Settings ----------
+router.get('/settings', h(settings.get));
+router.put('/settings', adminOnly, upload.single('logo'), validate({ body: s.settings }), h(settings.update));
+
+module.exports = router;

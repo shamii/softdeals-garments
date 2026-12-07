@@ -1,0 +1,8 @@
+# Never upload local secrets, local images or build output to Vercel.
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+backend/uploads
+backend/tests
+frontend/dist

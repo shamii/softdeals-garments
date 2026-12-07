@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Navy ink: sidebar active state, table headers, primary buttons */
+  --color-ink-50: #f4f5f8;
+  --color-ink-100: #e6e8ef;
+  --color-ink-200: #cdd1de;
+  --color-ink-300: #a3a9bd;
+  --color-ink-400: #737b94;
+  --color-ink-500: #555d75;
+  --color-ink-600: #434a60;
+  --color-ink-700: #363c4f;
+  --color-ink-800: #2d3648;
+  --color-ink-900: #1c2131;
+
+  /* Periwinkle brand accent */
+  --color-brand-50: #f1f1fb;
+  --color-brand-100: #e3e4f6;
+  --color-brand-200: #c9cbee;
+  --color-brand-300: #a6a9e1;
+  --color-brand-400: #8487d1;
+  --color-brand-500: #6b6fc0;
+  --color-brand-600: #5a5db0;
+  --color-brand-700: #4a4c93;
+  --color-brand-800: #3d3f77;
+  --color-brand-900: #2f3159;
+
+  --color-canvas: #f6f6f9;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-canvas text-ink-800;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-ink-100 bg-white;
+  }
+  .input {
+    @apply w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-300 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100 disabled:bg-ink-50 disabled:text-ink-400;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-ink-500;
+  }
+  .table-base {
+    @apply w-full text-left text-sm;
+  }
+  .table-base thead th {
+    @apply bg-ink-800 px-4 py-3 text-xs font-medium whitespace-nowrap text-white first:rounded-l-xl last:rounded-r-xl;
+  }
+  .table-base tbody td {
+    @apply px-4 py-3 align-middle;
+  }
+  .table-base td.font-mono,
+  .table-base td.num {
+    @apply whitespace-nowrap;
+  }
+  .table-base tbody tr:nth-child(even) td {
+    @apply bg-brand-50/60;
+  }
+  .table-base tbody tr td:first-child {
+    @apply rounded-l-xl;
+  }
+  .table-base tbody tr td:last-child {
+    @apply rounded-r-xl;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------- Printing ----------
+   Invoices print from a dedicated <PrintPortal> attached to <body>; the app
+   and any open modals are hidden while printing. */
+.print-portal {
+  display: none;
+}
+@media print {
+  body > *:not(.print-portal) {
+    display: none !important;
+  }
+  .print-portal {
+    display: block !important;
+  }
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
