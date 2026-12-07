@@ -11,6 +11,7 @@ const products = require('../controllers/productController');
 const inventory = require('../controllers/inventoryController');
 const sales = require('../controllers/saleController');
 const customers = require('../controllers/customerController');
+const offers = require('../controllers/offerController');
 const settings = require('../controllers/settingController');
 const reports = require('../controllers/reportController');
 
@@ -60,6 +61,16 @@ router.get('/customers/:id', validate({ params: idParams }), h(customers.get));
 router.post('/customers', validate({ body: s.customer }), h(customers.create));
 router.put('/customers/:id', validate({ params: idParams, body: s.customer.partial() }), h(customers.update));
 router.delete('/customers/:id', adminOnly, validate({ params: idParams }), h(customers.remove));
+
+// ---------- WhatsApp offers (admin) ----------
+router.get('/offers/config', adminOnly, h(offers.config));
+router.get('/offers/audience', adminOnly, validate({ query: s.offerAudience }), h(offers.audience));
+router.get('/offers', adminOnly, h(offers.list));
+router.post('/offers', adminOnly, validate({ body: s.offerCreate }), h(offers.create));
+router.get('/offers/:id', adminOnly, validate({ params: idParams }), h(offers.get));
+router.post('/offers/:id/recipients/:rid', adminOnly, validate({ params: z.object({ id: idParams.shape.id, rid: idParams.shape.id }), body: s.offerMark }), h(offers.mark));
+router.post('/offers/:id/send-api', adminOnly, validate({ params: idParams, body: s.offerSendApi }), h(offers.sendApi));
+router.delete('/offers/:id', adminOnly, validate({ params: idParams }), h(offers.remove));
 
 // ---------- Reports ----------
 router.get('/reports/dashboard', h(reports.dashboard));

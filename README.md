@@ -172,7 +172,14 @@ Base URL `/api`. Every route except `/health` and `/auth/login` requires `Author
 | GET | `/customers` | `?search=&sort=recent\|spent\|name\|newest&page=` |
 | GET | `/customers/mobile/:mobile` | Lookup (used by the POS) |
 | GET | `/customers/:id` | Customer + purchase history |
-| POST / PUT | `/customers`, `/customers/:id` | `{ name, mobile, email?, address?, notes? }` |
+| POST / PUT | `/customers`, `/customers/:id` | `{ name, mobile, email?, address?, notes?, whatsappOptIn? }` |
+| **WhatsApp offers** 🔒 | | |
+| GET | `/offers/config` | `{ apiEnabled, optedIn, totalCustomers }` |
+| GET | `/offers/audience` | `?audience=all\|top\|inactive\|loyal&minSpent=&inactiveDays=&minPoints=` → `{ count, sample }` (opted-in only) |
+| GET / POST | `/offers` | List offers / create `{ title, message, validTill?, audience, … }` |
+| GET / DELETE | `/offers/:id` | Offer + recipients with ready wa.me links / delete |
+| POST | `/offers/:id/recipients/:rid` | `{ status: pending\|opened\|sent }` (click-to-send progress) |
+| POST | `/offers/:id/send-api` | Sends the next 25 through the WhatsApp Cloud API, `{ retryFailed? }` → `{ sent, failed, remaining }` |
 | DELETE | `/customers/:id` 🔒 | Only if the customer has no purchases |
 | **Reports** | | |
 | GET | `/reports/dashboard` | KPIs, 14-day trend, low stock, recent bills, top items, payment split |
@@ -204,6 +211,11 @@ Calculation: line gross = rate × qty → minus item discount → minus bill dis
 - **POS (New Bill):** scan or type a code such as `P5425` and press **Enter** to add it, or tap a product card. Adjust quantity with ±, and click `%` to switch an item discount to a ₹ amount. Enter the customer's mobile to link the bill and award points. **F9** completes the sale. After checkout, print an **80mm receipt** or an **A4 invoice**.
 - **Printing:** print uses the browser dialog with the right paper size set automatically (80mm roll or A4). For thermal printers, set margins to *None* and scale to 100%. **Download / PDF:** choose *Save as PDF* in the print dialog.
 - **Inventory:** use *Restock* to add new stock (optionally updating the purchase price) and *Adjust* for damage, loss or recount (a reason is required). *Stock history* shows the full ledger.
+- **WhatsApp offers (admin):** first record consent: edit a customer and tick *Agreed to receive offers on WhatsApp* once they say yes. Only these customers ever receive offers. Under **WhatsApp Offers**, pick a template or write your own message (`{name}`, `{shop}` and `{valid_till}` are filled in for each customer), choose who to send it to (all, top spenders, customers who haven't visited recently, or customers with loyalty points), then click *Prepare offer*. On the offer page:
+  - **Click-to-send (free, works now):** *Send next* or *Open WhatsApp* opens a chat with the message already typed. Press Send in WhatsApp, then tick ✓ to mark it sent.
+  - **Automatic sending (optional):** set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_TEMPLATE_NAME` (see `backend/.env.example`). In Meta Business Manager, create and get approval for a MARKETING template whose body has 3 variables, for example `Hello {{1}}, {{2}} – {{3}}. Reply STOP to opt out.` ({{1}} is the first name, {{2}} the offer text, {{3}} the shop name). A *Send all automatically* button then appears. It sends in batches of 25, and failed numbers can be retried. On Vercel, add the variables under Project → Settings → Environment Variables and redeploy. Meta charges per marketing message.
+  - **Or send through Twilio:** set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_WHATSAPP_FROM`. If both are set, Twilio is used instead of Meta. The From number must be a WhatsApp sender in Twilio (Messaging → Senders → WhatsApp senders; this needs an upgraded account), or the sandbox number `+14155238886` for testing, where each phone first sends the sandbox's `join <code>` message. For offers to reach customers who haven't messaged you in the last 24 hours, create a Content template in Twilio with `{{1}}` name, `{{2}}` offer and `{{3}}` shop, get it approved by WhatsApp, and set `TWILIO_CONTENT_SID`. Delivery failures that Twilio reports later appear on the offer page, with the reason.
+  - The country code added to 10-digit numbers is set in **Settings → WhatsApp offers** (default 91).
 - **Roles:** `admin` can do everything. A `staff` role exists in the model and API (billing, viewing and customers only). Create staff users in the database or extend the seed script.
 
 ---

@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { MessageCircle, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { errorMessage } from '../api/client';
 import { useApi, useDebounce } from '../hooks';
 import { useAuth } from '../context/AuthContext';
 import { Button, ConfirmDialog, EmptyState, ErrorState, Field, IconButton, Input, Loading, Modal, PageHeader, Pagination, SearchInput, Select, Textarea } from '../components/ui';
 import { date, money, number } from '../utils/format';
+import { waLink } from '../utils/whatsapp';
 
 export function CustomerForm({ open, onClose, customer, onSaved }) {
-  const [form, setForm] = useState({ name: '', mobile: '', email: '', address: '', notes: '' });
+  const blank = { name: '', mobile: '', email: '', address: '', notes: '', whatsappOptIn: false };
+  const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState({});
   useEffect(() => {
     if (open) {
-      setForm(customer ? { name: customer.name, mobile: customer.mobile, email: customer.email || '', address: customer.address || '', notes: customer.notes || '' } : { name: '', mobile: '', email: '', address: '', notes: '' });
+      setForm(customer ? { name: customer.name, mobile: customer.mobile, email: customer.email || '', address: customer.address || '', notes: customer.notes || '', whatsappOptIn: Boolean(customer.whatsappOptIn) } : blank);
       setErrors({});
     }
   }, [open, customer]);
@@ -72,6 +74,15 @@ export function CustomerForm({ open, onClose, customer, onSaved }) {
         <Field label="Notes" className="sm:col-span-2" hint="Preferences, sizes, etc.">
           <Input value={form.notes} onChange={set('notes')} />
         </Field>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 sm:col-span-2">
+          <input type="checkbox" checked={form.whatsappOptIn} onChange={(e) => setForm({ ...form, whatsappOptIn: e.target.checked })} className="mt-0.5 size-4 accent-emerald-600" />
+          <span className="text-sm">
+            <span className="flex items-center gap-1.5 font-medium text-ink-900">
+              <MessageCircle className="size-4 text-emerald-600" /> Agreed to receive offers on WhatsApp
+            </span>
+            <span className="text-xs text-ink-500">Tick only after the customer says yes. Offers and discounts are sent only to these customers.</span>
+          </span>
+        </label>
       </form>
     </Modal>
   );
@@ -79,7 +90,7 @@ export function CustomerForm({ open, onClose, customer, onSaved }) {
 
 export default function Customers() {
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, settings } = useAuth();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('recent');
   const [page, setPage] = useState(1);
@@ -101,7 +112,19 @@ export default function Customers() {
 
   return (
     <div>
-      <PageHeader title="Customers" subtitle="Purchase history and loyalty points" actions={<Button variant="brand" icon={Plus} onClick={() => setForm({ open: true, customer: null })}>Add customer</Button>} />
+      <PageHeader title="Customers" subtitle="Purchase history and loyalty points"         actions={
+          <>
+            {isAdmin && (
+              <Button variant="outline" icon={MessageCircle} className="!border-emerald-300 !text-emerald-700 hover:!bg-emerald-50" onClick={() => navigate('/offers')}>
+                WhatsApp offers
+              </Button>
+            )}
+            <Button variant="brand" icon={Plus} onClick={() => setForm({ open: true, customer: null })}>
+              Add customer
+            </Button>
+          </>
+        }
+      />
       <div className="card">
         <div className="flex flex-col gap-3 border-b border-ink-100 p-4 sm:flex-row sm:items-center">
           <SearchInput value={search} onChange={(v) => (setSearch(v), setPage(1))} placeholder="Search name, mobile or email" className="sm:w-96" />
@@ -139,13 +162,32 @@ export default function Customers() {
                       <p className="font-medium text-ink-900">{c.name}</p>
                       {c.email && <p className="text-xs text-ink-400">{c.email}</p>}
                     </td>
-                    <td className="num text-ink-600">{c.mobile}</td>
+                    <td className="num text-ink-600">
+                      <span className="inline-flex items-center gap-1.5">
+                        {c.mobile}
+                        {c.whatsappOptIn && (
+                          <span title="Agreed to WhatsApp offers" className="inline-grid size-4 place-items-center rounded-full bg-emerald-500 text-white">
+                            <MessageCircle className="size-2.5" />
+                          </span>
+                        )}
+                      </span>
+                    </td>
                     <td className="num text-right">{number(c.totalPurchases)}</td>
                     <td className="num text-right font-medium">{money(c.totalSpent)}</td>
                     <td className="num text-right text-brand-700">{number(c.loyaltyPoints)}</td>
                     <td className="text-ink-500">{date(c.lastPurchaseAt)}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-0.5">
+                        <a
+                          href={waLink(c.mobile, settings?.whatsappCountryCode)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Chat on WhatsApp"
+                          title="Chat on WhatsApp"
+                          className="inline-grid size-8 place-items-center rounded-lg text-emerald-600 transition hover:bg-emerald-50"
+                        >
+                          <MessageCircle className="size-4" />
+                        </a>
                         <IconButton icon={Pencil} label="Edit" onClick={() => setForm({ open: true, customer: c })} />
                         {isAdmin && <IconButton icon={Trash2} label="Delete" className="hover:bg-red-50 hover:text-red-600" onClick={() => setDeleting(c)} />}
                       </div>

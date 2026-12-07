@@ -34,14 +34,18 @@ exports.get = async (req, res) => {
   res.json({ success: true, data: customer, purchases });
 };
 
+const withConsentTime = (body, current) =>
+  body.whatsappOptIn === true && !current?.whatsappOptIn ? { ...body, whatsappOptInAt: new Date() } : body.whatsappOptIn === false ? { ...body, whatsappOptInAt: null } : body;
+
 exports.create = async (req, res) => {
-  const customer = await Customer.create(req.body);
+  const customer = await Customer.create(withConsentTime(req.body));
   res.status(201).json({ success: true, data: customer, message: 'Customer added' });
 };
 
 exports.update = async (req, res) => {
-  const customer = await Customer.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-  if (!customer) throw ApiError.notFound('Customer not found');
+  const current = await Customer.findById(req.params.id);
+  if (!current) throw ApiError.notFound('Customer not found');
+  const customer = await Customer.findByIdAndUpdate(req.params.id, withConsentTime(req.body, current), { new: true, runValidators: true });
   res.json({ success: true, data: customer, message: 'Customer updated' });
 };
 

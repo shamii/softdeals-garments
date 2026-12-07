@@ -11,6 +11,9 @@ const customerSchema = new mongoose.Schema(
     totalPurchases: { type: Number, default: 0, min: 0 }, // number of completed bills
     totalSpent: { type: Number, default: 0, min: 0 },
     lastPurchaseAt: Date,
+    // Marketing consent: offers are sent on WhatsApp only to customers who agreed.
+    whatsappOptIn: { type: Boolean, default: false },
+    whatsappOptInAt: Date,
   },
   { timestamps: true, versionKey: false }
 );

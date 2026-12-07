@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, Boxes, ClipboardList, LayoutGrid, LogOut, Menu, Receipt, Settings, Shirt, ShoppingCart, Users, X } from 'lucide-react';
+import { BarChart3, Boxes, ClipboardList, LayoutGrid, LogOut, Menu, MessageCircle, Receipt, Settings, Shirt, ShoppingCart, Users, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { fileUrl } from '../api/client';
@@ -14,6 +14,7 @@ const NAV = [
   { to: '/sales', label: 'Sales & Invoices', icon: Receipt },
   { to: '/customers', label: 'Customers', icon: Users },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/offers', label: 'WhatsApp Offers', icon: MessageCircle, adminOnly: true },
 ];
 
 function initials(name = '') {
@@ -26,7 +27,7 @@ function initials(name = '') {
 }
 
 export default function Layout() {
-  const { user, settings, logout } = useAuth();
+  const { user, settings, logout, isAdmin } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export default function Layout() {
       </div>
 
       <nav className="flex-1 space-y-1 px-4">
-        {NAV.map(({ to, label, icon: Icon, end }) => (
+        {NAV.filter((n) => !n.adminOnly || isAdmin).map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}

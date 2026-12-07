@@ -5,6 +5,8 @@
  */
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-test-secret-test-secret-123';
+// Never use real messaging credentials from .env in tests (dotenv does not override set keys).
+for (const k of ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_WHATSAPP_FROM', 'TWILIO_CONTENT_SID', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_TEMPLATE_NAME']) process.env[k] = '';
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -214,6 +216,101 @@ for (const mode of ['replset', 'standalone']) {
       assert.equal((await mongoose.model('Product').findById(p2._id)).sellingPrice, deletedBefore);
       const inv = await authed(request(app).get(`/api/sales/${sale.invoiceNo}`)).expect(200);
       assert.equal(inv.body.data.items[0].rate, 1000);
+    });
+
+    it('creates WhatsApp offers for opted-in customers only, with links and API sending', async () => {
+      const add = (body) => authed(request(app).post('/api/customers')).send(body).expect(201);
+      const a = (await add({ name: 'Asha Rao', mobile: '9000000001', whatsappOptIn: true })).body.data;
+      await add({ name: 'Bala K', mobile: '919000000002', whatsappOptIn: true });
+      const c = (await add({ name: 'Chitra', mobile: '9000000003' })).body.data;
+      assert.ok(a.whatsappOptInAt);
+      assert.equal(c.whatsappOptIn, false);
+
+      const aud = await authed(request(app).get('/api/offers/audience?audience=all')).expect(200);
+      assert.equal(aud.body.data.count, 2);
+      await authed(request(app).post('/api/offers')).send({ title: 'Big', message: 'Hi {name}', audience: 'top', minSpent: 1e9 }).expect(400);
+      await authed(request(app).put('/api/settings')).send({ whatsappCountryCode: 'abc' }).expect(400);
+
+      const created = await authed(request(app).post('/api/offers'))
+        .send({ title: 'Diwali Sale', message: 'Hi {name}! 20% off at {shop} till {valid_till}.', validTill: '2030-11-15', audience: 'all' })
+        .expect(201);
+      const offer = created.body.data;
+      assert.equal(offer.recipients.length, 2);
+      const asha = offer.recipients.find((r) => r.mobile === '9000000001');
+      const bala = offer.recipients.find((r) => r.mobile === '919000000002');
+      assert.match(asha.text, /^Hi Asha! 20% off at .+ till 15 Nov 2030\.$/);
+      assert.ok(asha.link.startsWith('https://wa.me/919000000001?text=Hi%20Asha'));
+      assert.ok(bala.link.startsWith('https://wa.me/919000000002?text=')); // already international: no double prefix
+
+      const marked = await authed(request(app).post(`/api/offers/${offer._id}/recipients/${asha._id}`)).send({ status: 'sent' }).expect(200);
+      assert.equal(marked.body.data.status, 'sent');
+
+      // Automatic sending: refused until configured, then sends the rest through the Cloud API.
+      await authed(request(app).post(`/api/offers/${offer._id}/send-api`)).expect(400);
+      const { env } = require('../src/config/env');
+      const saved = { ...env.whatsapp };
+      const realFetch = global.fetch;
+      const calls = [];
+      Object.assign(env.whatsapp, { token: 't', phoneNumberId: '123', templateName: 'shop_offer' });
+      global.fetch = async (url, opts) => {
+        calls.push({ url, body: JSON.parse(opts.body) });
+        return { ok: true, status: 200, json: async () => ({ messages: [{ id: 'wamid.1' }] }) };
+      };
+      try {
+        const sent = await authed(request(app).post(`/api/offers/${offer._id}/send-api`)).expect(200);
+        assert.deepEqual(sent.body.data, { sent: 1, failed: 0, remaining: 0, errors: [] });
+      } finally {
+        global.fetch = realFetch;
+        Object.assign(env.whatsapp, saved);
+      }
+      assert.equal(calls.length, 1); // Asha was already sent by link
+      assert.match(calls[0].url, /\/123\/messages$/);
+      assert.equal(calls[0].body.to, '919000000002');
+      assert.equal(calls[0].body.template.name, 'shop_offer');
+      assert.deepEqual(calls[0].body.template.components[0].parameters.map((p) => p.text).slice(0, 1), ['Bala']);
+
+      const detail = await authed(request(app).get(`/api/offers/${offer._id}`)).expect(200);
+      assert.deepEqual(detail.body.data.counts, { pending: 0, opened: 0, sent: 2, failed: 0 });
+      const list = await authed(request(app).get('/api/offers')).expect(200);
+      assert.equal(list.body.data[0].sent, 2);
+
+      // Twilio: takes priority, sends form-encoded WhatsApp messages, and late failures are picked up on view.
+      const savedTw = { ...env.twilio };
+      const twCalls = [];
+      Object.assign(env.twilio, { accountSid: 'ACtest', authToken: 'secret', whatsappFrom: '+1 320 314 0353', contentSid: '' });
+      global.fetch = async (url, opts = {}) => {
+        twCalls.push({ url, method: opts.method || 'GET', body: opts.body ? Object.fromEntries(new URLSearchParams(opts.body)) : null, auth: opts.headers?.Authorization });
+        if (opts.method === 'POST') return { ok: true, status: 201, json: async () => ({ sid: `SM${twCalls.length}`, status: 'queued' }) };
+        return { ok: true, status: 200, json: async () => ({ status: 'undelivered', error_code: 63016 }) };
+      };
+      try {
+        const tw = await authed(request(app).post('/api/offers')).send({ title: 'Twilio', message: 'Hi {name}!\nNew stock in.', audience: 'all' }).expect(201);
+        // One customer at a time (the "Send" button on each row), then the rest.
+        const first = tw.body.data.recipients[0];
+        const one = await authed(request(app).post(`/api/offers/${tw.body.data._id}/send-api`)).send({ recipientId: first._id }).expect(200);
+        assert.deepEqual(one.body.data, { sent: 1, failed: 0, remaining: 1, errors: [] });
+        await authed(request(app).post(`/api/offers/${tw.body.data._id}/send-api`)).send({ recipientId: first._id }).expect(400); // already sent
+        const sent = await authed(request(app).post(`/api/offers/${tw.body.data._id}/send-api`)).expect(200);
+        assert.deepEqual(sent.body.data, { sent: 1, failed: 0, remaining: 0, errors: [] });
+        assert.match(twCalls[0].url, /\/Accounts\/ACtest\/Messages\.json$/);
+        assert.equal(twCalls[0].auth, `Basic ${Buffer.from('ACtest:secret').toString('base64')}`);
+        assert.equal(twCalls[0].body.From, 'whatsapp:+13203140353');
+        assert.ok(['whatsapp:+919000000001', 'whatsapp:+919000000002'].includes(twCalls[0].body.To));
+        assert.match(twCalls[0].body.Body, /^Hi (Asha|Bala)!\nNew stock in\.$/);
+
+        const viewed = await authed(request(app).get(`/api/offers/${tw.body.data._id}`)).expect(200);
+        assert.equal(viewed.body.provider, 'twilio');
+        assert.equal(viewed.body.data.counts.failed, 2);
+        assert.match(viewed.body.data.recipients[0].error, /^Twilio 63016: Outside the 24-hour window/);
+        assert.equal(twCalls.filter((c) => c.method === 'GET').length, 2);
+      } finally {
+        global.fetch = realFetch;
+        Object.assign(env.twilio, savedTw);
+      }
+
+      // Withdrawing consent removes the customer from future audiences.
+      await authed(request(app).put(`/api/customers/${a._id}`)).send({ whatsappOptIn: false }).expect(200);
+      assert.equal((await authed(request(app).get('/api/offers/audience')).expect(200)).body.data.count, 1);
     });
 
     it('serves dashboard and sales reports', async () => {

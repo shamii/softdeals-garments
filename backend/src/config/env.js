@@ -19,6 +19,21 @@ const env = {
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 2,
   // Set on Vercel: images go to Vercel Blob instead of the local disk.
   blobToken: process.env.BLOB_READ_WRITE_TOKEN || '',
+  // Optional WhatsApp Business Cloud API (automatic sending of offers).
+  whatsapp: {
+    token: process.env.WHATSAPP_TOKEN || '',
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+    templateName: process.env.WHATSAPP_TEMPLATE_NAME || '',
+    templateLang: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
+    apiVersion: process.env.WHATSAPP_API_VERSION || 'v23.0',
+  },
+  // Twilio WhatsApp (takes priority over the Meta Cloud API when set).
+  twilio: {
+    accountSid: process.env.TWILIO_ACCOUNT_SID || '',
+    authToken: process.env.TWILIO_AUTH_TOKEN || '',
+    whatsappFrom: process.env.TWILIO_WHATSAPP_FROM || '',
+    contentSid: process.env.TWILIO_CONTENT_SID || '',
+  },
   serveClient: process.env.SERVE_CLIENT === 'true',
   clientDist: path.resolve(__dirname, '../..', process.env.CLIENT_DIST || '../frontend/dist'),
 };

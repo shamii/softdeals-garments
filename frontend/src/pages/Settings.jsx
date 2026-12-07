@@ -34,7 +34,7 @@ function ShopSettings() {
     e.preventDefault();
     setBusy(true);
     try {
-      const fields = ['shopName', 'tagline', 'address', 'phone', 'email', 'gstin', 'gstEnabled', 'gstRate', 'invoicePrefix', 'invoiceFooter', 'returnPolicy', 'defaultPrintFormat', 'loyaltyEnabled', 'loyaltyAmountPerPoint', 'defaultLowStockThreshold'];
+      const fields = ['shopName', 'tagline', 'address', 'phone', 'email', 'gstin', 'gstEnabled', 'gstRate', 'invoicePrefix', 'invoiceFooter', 'returnPolicy', 'defaultPrintFormat', 'loyaltyEnabled', 'loyaltyAmountPerPoint', 'defaultLowStockThreshold', 'whatsappCountryCode'];
       const payload = Object.fromEntries(fields.map((k) => [k, form[k] ?? '']));
       const res = await api.put('/settings', toFormData({ ...payload, logo: logo || undefined }));
       setSettings(res.data.data);
@@ -112,6 +112,14 @@ function ShopSettings() {
           </Field>
           <Field label="Default low-stock alert level" hint="Used for new products">
             <Input type="number" min="0" value={form.defaultLowStockThreshold} onChange={set('defaultLowStockThreshold')} />
+          </Field>
+        </fieldset>
+      </Card>
+
+      <Card title="WhatsApp offers">
+        <fieldset disabled={!isAdmin} className="grid gap-4 md:grid-cols-3">
+          <Field label="Country calling code" hint="Added to 10-digit mobile numbers, e.g. 91 for India">
+            <Input inputMode="numeric" maxLength={4} value={form.whatsappCountryCode ?? '91'} onChange={(e) => setForm({ ...form, whatsappCountryCode: e.target.value.replace(/\D/g, '') })} />
           </Field>
         </fieldset>
       </Card>

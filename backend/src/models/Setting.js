@@ -23,6 +23,9 @@ const settingSchema = new mongoose.Schema(
     loyaltyAmountPerPoint: { type: Number, min: 1, default: 100 }, // earn 1 point per ₹100
 
     defaultLowStockThreshold: { type: Number, min: 0, default: 5 },
+
+    // Country calling code added to 10-digit mobile numbers for WhatsApp.
+    whatsappCountryCode: { type: String, trim: true, default: '91', match: /^\d{1,4}$/ },
   },
   { timestamps: true, versionKey: false }
 );

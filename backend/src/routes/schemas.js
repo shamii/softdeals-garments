@@ -112,6 +112,7 @@ module.exports = {
     email: z.union([z.literal(''), z.string().trim().toLowerCase().email('Invalid email')]).optional(),
     address: str(300).optional(),
     notes: str(500).optional(),
+    whatsappOptIn: z.boolean().optional(),
   }),
   customerQuery: z.object({ ...listQuery, search: str(100).optional(), sort: z.enum(['spent', 'recent', 'name', 'newest']).optional() }),
 
@@ -132,9 +133,30 @@ module.exports = {
       loyaltyEnabled: bool,
       loyaltyAmountPerPoint: z.coerce.number().min(1),
       defaultLowStockThreshold: int(0),
+      whatsappCountryCode: z.string().trim().regex(/^\d{1,4}$/, 'Country code: 1-4 digits, e.g. 91'),
       removeLogo: bool,
     })
     .partial(),
+
+  // WhatsApp offers
+  offerAudience: z.object({
+    audience: z.enum(['all', 'top', 'inactive', 'loyal']).default('all'),
+    minSpent: z.coerce.number().min(0).optional(),
+    inactiveDays: z.coerce.number().int().min(1).max(3650).optional(),
+    minPoints: z.coerce.number().int().min(0).optional(),
+  }),
+  offerCreate: z.object({
+    title: str(80).min(2, 'Give the offer a title'),
+    message: z.string().trim().min(5, 'Write the offer message').max(900, 'Keep the message under 900 characters'),
+    validTill: dateStr.optional(),
+    audience: z.enum(['all', 'top', 'inactive', 'loyal']).default('all'),
+    minSpent: z.coerce.number().min(0).optional(),
+    inactiveDays: z.coerce.number().int().min(1).max(3650).optional(),
+    minPoints: z.coerce.number().int().min(0).optional(),
+  }),
+  offerMark: z.object({ status: z.enum(['pending', 'opened', 'sent']) }),
+  // recipientId: send to one customer only; otherwise the next batch.
+  offerSendApi: z.object({ retryFailed: z.boolean().optional(), recipientId: objectId.optional() }),
 
   reportQuery: z.object({ period: z.enum(['daily', 'weekly', 'monthly']).optional(), from: dateStr.optional(), to: dateStr.optional() }),
 };
