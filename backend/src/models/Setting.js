@@ -1,9 +1,10 @@
 const mongoose = require('mongoose');
+const { tenantPlugin } = require('../utils/tenant');
 
 /** Single document holding the shop profile and billing preferences. */
 const settingSchema = new mongoose.Schema(
   {
-    key: { type: String, default: 'shop', unique: true },
+    key: { type: String, default: 'shop' },
     shopName: { type: String, trim: true, default: 'My Garment Shop' },
     tagline: { type: String, trim: true, default: 'Fashion for everyone' },
     address: { type: String, trim: true, default: '' },
@@ -37,5 +38,8 @@ settingSchema.statics.current = async function currentSettings(session = null) {
     { new: true, upsert: true, setDefaultsOnInsert: true, session }
   );
 };
+
+settingSchema.index({ shop: 1, key: 1 }, { unique: true });
+settingSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('Setting', settingSchema);

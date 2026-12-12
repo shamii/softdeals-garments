@@ -49,7 +49,7 @@ export default function Login() {
             <View style={styles.logo}>
               <Ionicons name="shirt-outline" size={26} color="#fff" />
             </View>
-            <Text style={styles.brand}>Garment Shop Manager</Text>
+            <Text style={styles.brand}>Soft Deals Garments</Text>
             <Text style={styles.tagline}>Products, stock and billing for your clothing store, in one place.</Text>
           </View>
 

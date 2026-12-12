@@ -14,9 +14,13 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (error) => {
-    if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
+    // No active plan: send the shop to the subscription page.
+    if (error.response?.status === 402 && error.response.data?.code === 'SUBSCRIPTION_REQUIRED' && !window.location.pathname.startsWith('/subscription')) {
+      window.location.assign('/subscription');
+    }
+    if (error.response?.status === 401 && !/\/auth\/(login|signup|demo)/.test(error.config?.url || '')) {
       localStorage.removeItem(TOKEN_KEY);
-      if (!window.location.pathname.startsWith('/login')) {
+      if (!/^\/(login|signup)/.test(window.location.pathname)) {
         window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
       }
     }

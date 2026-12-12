@@ -1,4 +1,17 @@
-const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const { runAsShop, runUnscoped } = require('./tenant');
+
+/**
+ * Wraps an async route handler: forwards errors to next(), and runs the handler
+ * scoped to the signed-in user's shop. (Re-entering the scope here matters:
+ * middleware such as multer calls next() from stream callbacks, outside the
+ * context that protect() opened.)
+ */
+const asyncHandler = (fn) => (req, res, next) => {
+  const call = () => Promise.resolve(fn(req, res, next)).catch(next);
+  if (req.shop) return runAsShop(req.shop._id, call);
+  if (req.user?.role === 'superadmin') return runUnscoped(call);
+  return call();
+};
 
 /** Round to 2 decimals without binary float drift (e.g. 1.005 -> 1.01). */
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;

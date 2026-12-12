@@ -19,8 +19,8 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server');
   const { ensureAdmin, seedDemo } = require('./seedData');
   const email = process.env.ADMIN_EMAIL || 'admin@shop.com';
   const password = process.env.ADMIN_PASSWORD || 'Admin@123';
-  const { user } = await ensureAdmin({ name: process.env.ADMIN_NAME || 'Shop Admin', email, password });
-  await seedDemo(user);
+  const { user } = await ensureAdmin({ name: process.env.ADMIN_NAME || 'Shop Admin', email, password, shopName: 'Soft Deals Garments' });
+  await require('../utils/tenant').runAsShop(user.shop, () => seedDemo(user));
   console.log(`[memory] ready. Log in with ${email} / ${password}`);
 
   const stop = async () => {

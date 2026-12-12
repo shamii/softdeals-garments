@@ -106,6 +106,31 @@ cd backend && npm test
 
 ---
 
+## Subscriptions (multi-shop SaaS)
+
+Each garment shop is a separate **subscriber**. A shop sees only its own products, stock, bills, customers, offers, reports, settings, product codes and invoice numbers.
+
+| Plan | Price | Period |
+| --- | --- | --- |
+| Monthly | ₹499 | 1 month |
+| Quarterly | ₹1,299 (save 13%) | 3 months |
+| Yearly | ₹4,999 (save 17%) | 12 months |
+
+- **Sign up:** `/signup`. Choose a plan, enter the shop and login details, then pay with Razorpay. The shop opens as soon as the payment is verified (HMAC signature check on the server).
+- **Renew or change plan:** `/subscription`. Paying early adds the new period after the current one. When a plan ends, the shop's data is kept but locked (the API answers `402 SUBSCRIPTION_REQUIRED`) until it is renewed.
+- **Razorpay keys:**
+  - Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `backend/.env`, and on Vercel.
+  - Without them, checkout runs in **test mode**: payments are marked as paid without charging. Add the keys before going live.
+- **Platform owner:**
+  - Set `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD`. The account is created on startup.
+  - Sign in with it to reach `/platform`: every shop, plan, expiry, payments and usage, plus "+1 month" and "Suspend" actions.
+  - It cannot open any shop's data.
+- **Demo:** the quick demo buttons on the login page open a shared demo shop with sample data, separate from every real shop.
+- **Existing data:** on the first start after the upgrade, data from before subscriptions moves into one shop ("default"), active for 12 months.
+- **Isolation:**
+  - Implemented once, in `backend/src/utils/tenant.js`. A Mongoose plugin adds the signed-in user's shop to every query, aggregate and new document.
+  - A query that runs without a shop context throws instead of returning other shops' data.
+
 ## Business rules and how they are enforced
 
 | Rule | Implementation |

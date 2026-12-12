@@ -110,6 +110,11 @@ export async function request(method, path, { params, body, form, timeout = 2500
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthorized();
+    // No active plan: plans are bought on the website (Razorpay checkout).
+    if (res.status === 402) {
+      const site = String(apiUrl).split('://').pop();
+      throw new ApiError((json.message || 'Subscription required.') + ' Open ' + site + ' in a browser and go to Subscription.', 402, json.details);
+    }
     throw new ApiError(json.message || `Request failed (${res.status})`, res.status, json.details);
   }
   return json;

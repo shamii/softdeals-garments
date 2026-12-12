@@ -36,10 +36,12 @@ const DEMO_CUSTOMERS = [
   ['Mohd. Faizan', '9123456780'],
 ];
 
-async function ensureAdmin({ name, email, password }) {
+/** First admin with their own shop, active for `months` months (no payment needed). */
+async function ensureAdmin({ name, email, password, shopName = 'My Garment Shop', months = 12 }) {
   const existing = await User.findOne({ email: email.toLowerCase() });
   if (existing) return { user: existing, created: false };
-  const user = await User.create({ name, email, password, role: 'admin' });
+  const { createShop } = require('../services/shopService');
+  const { user } = await createShop({ shopName, ownerName: name, email, password, plan: 'yearly', activeMonths: months });
   return { user, created: true };
 }
 
@@ -50,7 +52,7 @@ async function seedDemo(admin, log = console.log) {
   }
   await Setting.findOneAndUpdate(
     { key: 'shop' },
-    { $set: { shopName: 'Soft Deals Garments', tagline: 'Style that fits your story', address: '12, MG Road, Near City Mall, Bengaluru - 560001', phone: '+91 98765 43210', email: 'hello@softdeals.in', gstin: '29ABCDE1234F1Z5' } },
+    { $set: { tagline: 'Style that fits your story', address: '12, MG Road, Near City Mall, Bengaluru - 560001', phone: '+91 98765 43210', email: 'hello@softdeals.in', gstin: '29ABCDE1234F1Z5' } },
     { upsert: true, setDefaultsOnInsert: true }
   );
 

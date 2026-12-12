@@ -34,6 +34,18 @@ const env = {
     whatsappFrom: process.env.TWILIO_WHATSAPP_FROM || '',
     contentSid: process.env.TWILIO_CONTENT_SID || '',
   },
+  // Razorpay subscription payments. Without keys, checkout runs in test mode
+  // (payments are marked paid without charging): set the keys before going live.
+  razorpay: {
+    keyId: process.env.RAZORPAY_KEY_ID || '',
+    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  },
+  // Platform owner account (role superadmin), created on startup if missing.
+  platformAdmin: {
+    name: process.env.PLATFORM_ADMIN_NAME || 'Platform Owner',
+    email: (process.env.PLATFORM_ADMIN_EMAIL || '').trim().toLowerCase(),
+    password: process.env.PLATFORM_ADMIN_PASSWORD || '',
+  },
   serveClient: process.env.SERVE_CLIENT === 'true',
   clientDist: path.resolve(__dirname, '../..', process.env.CLIENT_DIST || '../frontend/dist'),
 };

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { tenantPlugin } = require('../utils/tenant');
 
 const PAYMENT_METHODS = ['CASH', 'UPI', 'CARD', 'OTHER'];
 
@@ -40,7 +41,7 @@ const auditSchema = new mongoose.Schema(
 
 const saleSchema = new mongoose.Schema(
   {
-    invoiceNo: { type: String, required: true, unique: true },
+    invoiceNo: { type: String, required: true },
     items: { type: [saleItemSchema], validate: [(v) => v.length > 0, 'A sale needs at least one item'] },
 
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', index: true },
@@ -85,6 +86,9 @@ const saleSchema = new mongoose.Schema(
 
 saleSchema.index({ createdAt: -1 });
 saleSchema.index({ status: 1, createdAt: -1 });
+
+saleSchema.index({ shop: 1, invoiceNo: 1 }, { unique: true });
+saleSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('Sale', saleSchema);
 module.exports.PAYMENT_METHODS = PAYMENT_METHODS;

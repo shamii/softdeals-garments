@@ -5,6 +5,8 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  // The signed-in user's shop and its subscription: { name, plan, status, daysLeft, currentPeriodEnd, isDemo }.
+  const [shop, setShop] = useState(null);
   const [settings, setSettings] = useState(null);
   const [booting, setBooting] = useState(Boolean(localStorage.getItem(TOKEN_KEY)));
 
@@ -14,27 +16,41 @@ export function AuthProvider({ children }) {
     return res.data.data;
   }, []);
 
-  useEffect(() => {
-    if (!localStorage.getItem(TOKEN_KEY)) return;
-    Promise.all([api.get('/auth/me'), api.get('/settings')])
-      .then(([me, s]) => {
-        setUser(me.data.user);
-        setSettings(s.data.data);
-      })
-      .catch(() => localStorage.removeItem(TOKEN_KEY))
-      .finally(() => setBooting(false));
-  }, []);
-
-  const login = useCallback(
-    async (email, password) => {
-      const res = await api.post('/auth/login', { email, password });
-      localStorage.setItem(TOKEN_KEY, res.data.token);
-      setUser(res.data.user);
-      await loadSettings().catch(() => {});
-      return res.data.user;
+  /** Store a session returned by login / signup / demo. */
+  const startSession = useCallback(
+    async (data) => {
+      localStorage.setItem(TOKEN_KEY, data.token);
+      setUser(data.user);
+      setShop(data.shop);
+      if (data.user.role !== 'superadmin') await loadSettings().catch(() => {});
+      return data;
     },
     [loadSettings]
   );
+
+  useEffect(() => {
+    if (!localStorage.getItem(TOKEN_KEY)) return;
+    api
+      .get('/auth/me')
+      .then(async (me) => {
+        setUser(me.data.user);
+        setShop(me.data.shop);
+        if (me.data.user.role !== 'superadmin') await loadSettings().catch(() => {});
+      })
+      .catch(() => localStorage.removeItem(TOKEN_KEY))
+      .finally(() => setBooting(false));
+  }, [loadSettings]);
+
+  const login = useCallback(async (email, password) => (await startSession((await api.post('/auth/login', { email, password })).data)).user, [startSession]);
+  const signup = useCallback(async (form) => startSession((await api.post('/auth/signup', form)).data), [startSession]);
+  const demoLogin = useCallback(async (role) => (await startSession((await api.post('/auth/demo', { role })).data)).user, [startSession]);
+
+  /** Re-read the subscription (after a payment). */
+  const refreshShop = useCallback(async () => {
+    const me = await api.get('/auth/me');
+    setShop(me.data.shop);
+    return me.data.shop;
+  }, []);
 
   const logout = useCallback(async () => {
     try {
@@ -44,13 +60,31 @@ export function AuthProvider({ children }) {
     }
     localStorage.removeItem(TOKEN_KEY);
     setUser(null);
+    setShop(null);
+    setSettings(null);
   }, []);
 
   const replaceToken = useCallback((token) => localStorage.setItem(TOKEN_KEY, token), []);
 
   const value = useMemo(
-    () => ({ user, settings, setSettings, booting, login, logout, replaceToken, isAdmin: user?.role === 'admin' }),
-    [user, settings, booting, login, logout, replaceToken]
+    () => ({
+      user,
+      shop,
+      setShop,
+      settings,
+      setSettings,
+      booting,
+      login,
+      signup,
+      demoLogin,
+      refreshShop,
+      logout,
+      replaceToken,
+      isAdmin: user?.role === 'admin',
+      isOwner: user?.role === 'superadmin',
+      subscribed: shop?.status === 'active',
+    }),
+    [user, shop, settings, booting, login, signup, demoLogin, refreshShop, logout, replaceToken]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

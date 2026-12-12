@@ -15,12 +15,21 @@ import Reports from './pages/Reports';
 import SettingsPage from './pages/Settings';
 import Offers from './pages/Offers';
 import OfferDetail from './pages/OfferDetail';
+import Signup from './pages/Signup';
+import Subscription from './pages/Subscription';
+import Platform from './pages/Platform';
 
-function Protected({ children }) {
-  const { user, booting } = useAuth();
+// Pages a shop can open without an active plan.
+const OPEN_WITHOUT_PLAN = ['/subscription'];
+
+function Protected({ children, owner }) {
+  const { user, booting, isOwner, subscribed } = useAuth();
   const location = useLocation();
   if (booting) return <Loading label="Starting up…" />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  // The platform owner has no shop: only the owner panel.
+  if (isOwner !== Boolean(owner)) return <Navigate to={isOwner ? '/platform' : '/'} replace />;
+  if (!owner && !subscribed && !OPEN_WITHOUT_PLAN.includes(location.pathname)) return <Navigate to="/subscription" replace />;
   return children;
 }
 
@@ -28,6 +37,15 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<Signup />} />
+      <Route
+        path="/platform"
+        element={
+          <Protected owner>
+            <Platform />
+          </Protected>
+        }
+      />
       <Route
         element={
           <Protected>
@@ -47,6 +65,7 @@ export default function App() {
         <Route path="offers" element={<Offers />} />
         <Route path="offers/:id" element={<OfferDetail />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="subscription" element={<Subscription />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

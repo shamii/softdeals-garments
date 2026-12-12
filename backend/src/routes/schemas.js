@@ -159,4 +159,19 @@ module.exports = {
   offerSendApi: z.object({ retryFailed: z.boolean().optional(), recipientId: objectId.optional() }),
 
   reportQuery: z.object({ period: z.enum(['daily', 'weekly', 'monthly']).optional(), from: dateStr.optional(), to: dateStr.optional() }),
+
+  // ---------- Subscriptions ----------
+  signup: z.object({
+    shopName: z.string().trim().min(2, 'Enter your shop name').max(80),
+    ownerName: z.string().trim().min(2, 'Enter your name').max(80),
+    email: z.string().trim().toLowerCase().email('Enter a valid email'),
+    phone: z.string().trim().regex(/^\d{10,15}$/, 'Enter a valid mobile number'),
+    city: z.string().trim().max(60).optional(),
+    password: z.string().min(8, 'Password must be at least 8 characters').max(100),
+    plan: z.enum(['monthly', 'quarterly', 'yearly']).default('monthly'),
+  }),
+  demoLogin: z.object({ role: z.enum(['admin', 'staff']) }),
+  billingOrder: z.object({ plan: z.enum(['monthly', 'quarterly', 'yearly']) }),
+  billingVerify: z.object({ orderId: z.string().trim().min(1).max(80), paymentId: z.string().trim().max(80).optional(), signature: z.string().trim().max(200).optional() }),
+  platformShopUpdate: z.object({ extendMonths: z.coerce.number().int().min(1).max(36).optional(), isActive: z.boolean().optional() }),
 };

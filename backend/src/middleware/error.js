@@ -14,11 +14,13 @@ function errorHandler(err, req, res, _next) {
   let status = 500;
   let message = 'Something went wrong. Please try again.';
   let details;
+  let code;
 
   if (err instanceof ApiError) {
     status = err.status;
     message = err.message;
     details = err.details;
+    code = err.code;
   } else if (err instanceof ZodError) {
     status = 400;
     details = err.issues.map((i) => ({ field: i.path.join('.'), message: i.message }));
@@ -44,7 +46,7 @@ function errorHandler(err, req, res, _next) {
 
   if (status >= 500) console.error(`[error] ${req.method} ${req.originalUrl}`, err);
 
-  res.status(status).json({ success: false, message, ...(details && { details }) });
+  res.status(status).json({ success: false, message, ...(code && { code }), ...(details && { details }) });
 }
 
 module.exports = { notFound, errorHandler };

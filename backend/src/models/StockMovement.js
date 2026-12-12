@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { tenantPlugin } = require('../utils/tenant');
 
 const MOVEMENT_TYPES = ['INITIAL', 'RESTOCK', 'SALE', 'SALE_CANCEL', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT'];
 
@@ -21,6 +22,8 @@ const stockMovementSchema = new mongoose.Schema(
 );
 
 stockMovementSchema.index({ createdAt: -1 });
+
+stockMovementSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('StockMovement', stockMovementSchema);
 module.exports.MOVEMENT_TYPES = MOVEMENT_TYPES;

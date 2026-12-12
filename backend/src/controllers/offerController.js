@@ -109,6 +109,7 @@ exports.mark = async (req, res) => {
 
 /** Automatic sending through the WhatsApp Business Cloud API, one batch per call. */
 exports.sendApi = async (req, res) => {
+  if (req.shop?.isDemo) throw ApiError.forbidden('The demo shop cannot send real WhatsApp messages. Use click-to-send instead.');
   if (!apiConfigured()) throw ApiError.badRequest('Automatic WhatsApp sending is not set up. Add the Twilio (TWILIO_*) or WhatsApp Cloud API (WHATSAPP_*) settings.');
   const campaign = await OfferCampaign.findById(req.params.id);
   if (!campaign) throw ApiError.notFound('Offer not found');

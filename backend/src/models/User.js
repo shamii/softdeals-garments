@@ -6,7 +6,9 @@ const userSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true, minlength: 8, select: false },
-    role: { type: String, enum: ['admin', 'staff'], default: 'admin' },
+    role: { type: String, enum: ['superadmin', 'admin', 'staff'], default: 'admin' },
+    // The subscriber shop this user belongs to (none for the platform owner, role superadmin).
+    shop: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', index: true },
     isActive: { type: Boolean, default: true },
     // Incremented on logout / password change to invalidate issued JWTs.
     tokenVersion: { type: Number, default: 0 },

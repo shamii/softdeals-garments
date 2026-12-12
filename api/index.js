@@ -7,7 +7,7 @@
  */
 const { env, assertEnv } = require('../backend/src/config/env');
 const { connectDB } = require('../backend/src/config/db');
-const { initCounters } = require('../backend/src/models/Counter');
+const { ensureTenancy } = require('../backend/src/services/shopService');
 const { createApp } = require('../backend/src/app');
 
 const app = createApp();
@@ -19,7 +19,7 @@ function init() {
     ready = (async () => {
       assertEnv();
       await connectDB(env.mongoUri);
-      await initCounters();
+      await ensureTenancy();
     })().catch((err) => {
       ready = undefined; // retry on the next request
       throw err;

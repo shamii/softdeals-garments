@@ -1,12 +1,12 @@
 const { env, assertEnv } = require('./config/env');
 const { connectDB } = require('./config/db');
-const { initCounters } = require('./models/Counter');
+const { ensureTenancy } = require('./services/shopService');
 const { createApp } = require('./app');
 
 async function start() {
   assertEnv();
   await connectDB(env.mongoUri);
-  await initCounters();
+  await ensureTenancy();
 
   const app = createApp();
   const server = app.listen(env.port, () => {

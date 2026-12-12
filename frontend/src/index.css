@@ -43,6 +43,11 @@
     -webkit-appearance: none;
     margin: 0;
   }
+  /* Edge/IE built-in password reveal: the app has its own eye toggle */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
   input[type='number'] {
     -moz-appearance: textfield;
   }

@@ -15,9 +15,11 @@ const mongoose = require('mongoose');
 const { MongoMemoryReplSet, MongoMemoryServer } = require('mongodb-memory-server');
 
 const { connectDB, supportsTransactions } = require('../src/config/db');
-const { initCounters } = require('../src/models/Counter');
+const { ensureTenancy } = require('../src/services/shopService');
 const { createApp } = require('../src/app');
 const { ensureAdmin } = require('../src/scripts/seedData');
+const { runUnscoped } = require('../src/utils/tenant');
+const crypto = require('crypto');
 
 for (const mode of ['replset', 'standalone']) {
   describe(`API (${mode})`, () => {
@@ -30,7 +32,7 @@ for (const mode of ['replset', 'standalone']) {
       mongo = mode === 'replset' ? await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } }) : await MongoMemoryServer.create();
       await connectDB(mongo.getUri('gs_test'));
       assert.equal(supportsTransactions(), mode === 'replset');
-      await initCounters();
+      await ensureTenancy();
       await ensureAdmin({ name: 'Admin', email: 'admin@test.com', password: 'Secret123' });
       app = createApp();
     });
@@ -201,7 +203,7 @@ for (const mode of ['replset', 'standalone']) {
       await authed(request(app).post('/api/products/bulk-price')).send({ percent: -95 }).expect(400);
       const active = (await authed(request(app).get('/api/products?limit=200')).expect(200)).body.data;
       const before = Object.fromEntries(active.map((p) => [p._id, p.sellingPrice]));
-      const deletedBefore = (await mongoose.model('Product').findById(p2._id)).sellingPrice;
+      const deletedBefore = (await runUnscoped(() => mongoose.model('Product').findById(p2._id).exec())).sellingPrice;
 
       const res = await authed(request(app).post('/api/products/bulk-price')).send({ percent: 10 }).expect(200);
       assert.equal(res.body.data.updated, active.length);
@@ -213,7 +215,7 @@ for (const mode of ['replset', 'standalone']) {
       assert.equal(p1Now.priceHistory.at(-1).sellingPrice, 1650);
       assert.equal(p1Now.purchasePrice, 500);
       // Removed products and existing invoices are untouched.
-      assert.equal((await mongoose.model('Product').findById(p2._id)).sellingPrice, deletedBefore);
+      assert.equal((await runUnscoped(() => mongoose.model('Product').findById(p2._id).exec())).sellingPrice, deletedBefore);
       const inv = await authed(request(app).get(`/api/sales/${sale.invoiceNo}`)).expect(200);
       assert.equal(inv.body.data.items[0].rate, 1000);
     });
@@ -321,6 +323,123 @@ for (const mode of ['replset', 'standalone']) {
         const rep = await authed(request(app).get(`/api/reports/sales?period=${period}`)).expect(200);
         assert.equal(rep.body.data.summary.invoices, 2);
       }
+    });
+
+    it('subscriptions: signup, test-mode payment, and per-shop data isolation', async () => {
+      const signup = { shopName: 'Second Shop', ownerName: 'Neha', email: 'neha@second.com', phone: '9000000002', password: 'Secret123', plan: 'quarterly' };
+      const res = await request(app).post('/api/auth/signup').send(signup).expect(201);
+      assert.equal(res.body.shop.status, 'pending');
+      await request(app).post('/api/auth/signup').send(signup).expect(409);
+      const b = (r) => r.set('Authorization', `Bearer ${res.body.token}`);
+
+      // No plan yet: shop data is locked, billing is open.
+      const locked = await b(request(app).get('/api/products')).expect(402);
+      assert.equal(locked.body.code, 'SUBSCRIPTION_REQUIRED');
+      const plans = (await request(app).get('/api/billing/plans').expect(200)).body;
+      assert.deepEqual(plans.data.map((p) => [p.id, p.price]), [['monthly', 499], ['quarterly', 1299], ['yearly', 4999]]);
+      assert.equal(plans.testMode, true);
+
+      const order = (await b(request(app).post('/api/billing/order')).send({ plan: 'quarterly' }).expect(200)).body.data;
+      assert.equal(order.mode, 'test');
+      assert.equal(order.amount, 129900);
+      const paid = (await b(request(app).post('/api/billing/verify')).send({ orderId: order.orderId }).expect(200)).body.data;
+      assert.equal(paid.status, 'active');
+      assert.ok(paid.daysLeft >= 89 && paid.daysLeft <= 92);
+      const again = (await b(request(app).post('/api/billing/verify')).send({ orderId: order.orderId }).expect(200)).body.data;
+      assert.equal(again.currentPeriodEnd, paid.currentPeriodEnd); // no double extension
+
+      // The new shop starts with the 50-product starter catalogue (with opening stock),
+      // no sales, and its own product codes and customers.
+      const starter = (await b(request(app).get('/api/products?limit=100')).expect(200)).body;
+      assert.equal(starter.meta.total, 50);
+      const codes = starter.data.map((p) => p.code).sort();
+      assert.equal(codes[0], 'P5425');
+      assert.equal(codes.at(-1), 'P5474');
+      assert.ok(starter.data.every((p) => p.quantity > 0 && p.sellingPrice > p.purchasePrice));
+      const opening = (await b(request(app).get('/api/inventory/movements?limit=100')).expect(200)).body;
+      assert.equal(opening.meta.total, 50);
+      assert.equal((await b(request(app).get('/api/sales')).expect(200)).body.data.length, 0);
+      const bp = (await b(request(app).post('/api/products')).send({ name: 'Kurta', category: 'Ethnic', size: 'M', color: 'Red', purchasePrice: 100, sellingPrice: 200, quantity: 3 }).expect(201)).body.data;
+      assert.equal(bp.code, 'P5475'); // continues after the starter catalogue
+      const aCustomer = (await authed(request(app).post('/api/customers')).send({ name: 'Same Mobile A', mobile: '9000000777' }).expect(201)).body.data;
+      await b(request(app).post('/api/customers')).send({ name: 'Same Mobile B', mobile: '9000000777' }).expect(201);
+      assert.equal((await b(request(app).get('/api/customers/mobile/9000000777')).expect(200)).body.data.name, 'Same Mobile B');
+
+      // Neither shop can see or touch the other's records.
+      await authed(request(app).get(`/api/products/${bp._id}`)).expect(404);
+      await b(request(app).get(`/api/customers/${aCustomer._id}`)).expect(404);
+      await b(request(app).put(`/api/customers/${aCustomer._id}`)).send({ name: 'Hacked' }).expect(404);
+      const aList = (await authed(request(app).get('/api/products?limit=200')).expect(200)).body.data;
+      assert.ok(!aList.some((p) => p._id === bp._id));
+      assert.equal((await b(request(app).get('/api/settings')).expect(200)).body.data.shopName, 'Second Shop');
+      assert.notEqual((await authed(request(app).get('/api/settings')).expect(200)).body.data.shopName, 'Second Shop');
+      const bDash = (await b(request(app).get('/api/reports/dashboard')).expect(200)).body.data;
+      assert.equal(bDash.stock.products, 51);
+
+      // Expired plan locks the data again.
+      await runUnscoped(() => mongoose.model('Shop').updateOne({ email: 'neha@second.com' }, { $set: { currentPeriodEnd: new Date(Date.now() - 1000) } }));
+      assert.equal((await b(request(app).get('/api/products')).expect(402)).body.code, 'SUBSCRIPTION_REQUIRED');
+      assert.equal((await b(request(app).get('/api/auth/me')).expect(200)).body.shop.status, 'expired');
+    });
+
+    it('subscriptions: Razorpay orders need a valid signature', async () => {
+      const { env } = require('../src/config/env');
+      const saved = { ...env.razorpay };
+      const realFetch = global.fetch;
+      Object.assign(env.razorpay, { keyId: 'rzp_test_dummy', keySecret: 'dummy_secret' });
+      let sent;
+      global.fetch = async (url, opts) => {
+        sent = { url, body: JSON.parse(opts.body) };
+        return { ok: true, json: async () => ({ id: 'order_RZP123', amount: sent.body.amount }) };
+      };
+      try {
+        const res = await request(app).post('/api/auth/signup').send({ shopName: 'Third Shop', ownerName: 'Ravi', email: 'ravi@third.com', phone: '9000000003', password: 'Secret123' }).expect(201);
+        const c = (r) => r.set('Authorization', `Bearer ${res.body.token}`);
+        const order = (await c(request(app).post('/api/billing/order')).send({ plan: 'yearly' }).expect(200)).body.data;
+        assert.equal(order.mode, 'razorpay');
+        assert.equal(order.keyId, 'rzp_test_dummy');
+        assert.equal(sent.url, 'https://api.razorpay.com/v1/orders');
+        assert.equal(sent.body.amount, 499900);
+
+        await c(request(app).post('/api/billing/verify')).send({ orderId: 'order_RZP123', paymentId: 'pay_1', signature: 'forged' }).expect(400);
+        await c(request(app).post('/api/billing/verify')).send({ orderId: 'order_RZP123' }).expect(400);
+        const signature = crypto.createHmac('sha256', 'dummy_secret').update('order_RZP123|pay_1').digest('hex');
+        const ok = (await c(request(app).post('/api/billing/verify')).send({ orderId: 'order_RZP123', paymentId: 'pay_1', signature }).expect(200)).body.data;
+        assert.equal(ok.status, 'active');
+        assert.equal(ok.plan, 'yearly');
+        const status = (await c(request(app).get('/api/billing/status')).expect(200)).body.data;
+        assert.equal(status.payments.length, 1);
+        assert.equal(status.payments[0].paymentId, 'pay_1');
+      } finally {
+        global.fetch = realFetch;
+        Object.assign(env.razorpay, saved);
+      }
+    });
+
+    it('platform owner sees every shop but no shop data; demo login uses its own shop', async () => {
+      await runUnscoped(() => mongoose.model('User').create({ name: 'Owner', email: 'owner@platform.com', password: 'Secret123', role: 'superadmin' }));
+      const owner = (await request(app).post('/api/auth/login').send({ email: 'owner@platform.com', password: 'Secret123' }).expect(200)).body;
+      assert.equal(owner.shop, null);
+      const o = (r) => r.set('Authorization', `Bearer ${owner.token}`);
+      const list = (await o(request(app).get('/api/platform/shops')).expect(200)).body;
+      assert.ok(list.data.length >= 3);
+      assert.ok(list.data.some((s) => s.name === 'Second Shop' && s.status === 'expired'));
+      await o(request(app).get('/api/products')).expect(403);
+      await authed(request(app).get('/api/platform/shops')).expect(403);
+
+      const second = list.data.find((s) => s.name === 'Second Shop');
+      await o(request(app).patch(`/api/platform/shops/${second._id}`)).send({ extendMonths: 1 }).expect(200);
+      const neha = (await request(app).post('/api/auth/login').send({ email: 'neha@second.com', password: 'Secret123' }).expect(200)).body;
+      assert.equal(neha.shop.status, 'active');
+
+      const demo = (await request(app).post('/api/auth/demo').send({ role: 'staff' }).expect(200)).body;
+      assert.equal(demo.user.role, 'staff');
+      assert.equal(demo.shop.isDemo, true);
+      const d = (r) => r.set('Authorization', `Bearer ${demo.token}`);
+      const demoProducts = (await d(request(app).get('/api/products?limit=200')).expect(200)).body.data;
+      assert.ok(demoProducts.length > 5);
+      assert.ok(!demoProducts.some((p) => p.name === 'Kurta' || p.name === 'Denim Jacket'));
+      await d(request(app).put('/api/auth/password')).send({ currentPassword: 'x', newPassword: 'Another123' }).expect(403);
     });
 
     it('logout invalidates the token', async () => {

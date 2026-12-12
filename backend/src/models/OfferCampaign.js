@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { tenantPlugin } = require('../utils/tenant');
 
 const AUDIENCES = ['all', 'top', 'inactive', 'loyal'];
 const RECIPIENT_STATUS = ['pending', 'opened', 'sent', 'failed'];
@@ -34,6 +35,8 @@ const offerCampaignSchema = new mongoose.Schema(
 );
 
 offerCampaignSchema.index({ createdAt: -1 });
+
+offerCampaignSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('OfferCampaign', offerCampaignSchema);
 module.exports.AUDIENCES = AUDIENCES;

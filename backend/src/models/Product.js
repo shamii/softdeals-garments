@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { tenantPlugin } = require('../utils/tenant');
 
 const SIZES = ['S', 'M', 'L', 'XL', 'XXL', 'Free Size'];
 
@@ -16,7 +17,7 @@ const priceHistorySchema = new mongoose.Schema(
 const productSchema = new mongoose.Schema(
   {
     // Auto-generated (P5425, P5426, ...). Unique, never edited, never reused.
-    code: { type: String, required: true, unique: true, uppercase: true, trim: true, immutable: true },
+    code: { type: String, required: true, uppercase: true, trim: true, immutable: true },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     category: { type: String, required: true, trim: true, maxlength: 60 },
     brand: { type: String, trim: true, maxlength: 60, default: '' },
@@ -55,6 +56,9 @@ productSchema.virtual('isLowStock').get(function isLowStock() {
 });
 
 productSchema.set('toJSON', { virtuals: true, versionKey: false });
+
+productSchema.index({ shop: 1, code: 1 }, { unique: true });
+productSchema.plugin(tenantPlugin);
 
 module.exports = mongoose.model('Product', productSchema);
 module.exports.SIZES = SIZES;

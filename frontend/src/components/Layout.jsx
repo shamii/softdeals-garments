@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, Boxes, ClipboardList, LayoutGrid, LogOut, Menu, MessageCircle, Receipt, Settings, Shirt, ShoppingCart, Users, X } from 'lucide-react';
+import { BarChart3, Boxes, ClipboardList, CreditCard, FlaskConical, LayoutGrid, LogOut, Menu, MessageCircle, Receipt, Settings, Shirt, ShoppingCart, TriangleAlert, Users, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { fileUrl } from '../api/client';
@@ -15,6 +15,7 @@ const NAV = [
   { to: '/customers', label: 'Customers', icon: Users },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/offers', label: 'WhatsApp Offers', icon: MessageCircle, adminOnly: true },
+  { to: '/subscription', label: 'Subscription', icon: CreditCard },
 ];
 
 function initials(name = '') {
@@ -69,8 +70,40 @@ function DateRibbon() {
   );
 }
 
+/** Demo-shop notice, or a reminder when the plan ends within a week. */
+function PlanBanner({ shop, isAdmin }) {
+  const { pathname } = useLocation();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  if (!shop || pathname === '/subscription') return null;
+  if (shop.isDemo) {
+    return (
+      <div className="no-print mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800">
+        <FlaskConical className="size-4" /> You are exploring the <b>demo shop</b> with sample data.
+        <button type="button" className="font-semibold underline" onClick={() => logout().then(() => navigate('/signup'))}>
+          Create your own shop →
+        </button>
+      </div>
+    );
+  }
+  if (shop.status !== 'active' || shop.daysLeft > 7) return null;
+  return (
+    <div className="no-print mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+      <TriangleAlert className="size-4" />
+      Your {shop.planName} plan ends in <b>{shop.daysLeft} {shop.daysLeft === 1 ? 'day' : 'days'}</b>.
+      {isAdmin ? (
+        <NavLink to="/subscription" className="font-semibold underline">
+          Renew now →
+        </NavLink>
+      ) : (
+        ' Ask your admin to renew.'
+      )}
+    </div>
+  );
+}
+
 export default function Layout() {
-  const { user, settings, logout, isAdmin } = useAuth();
+  const { user, shop, settings, logout, isAdmin } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -174,6 +207,7 @@ export default function Layout() {
       </header>
 
       <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <PlanBanner shop={shop} isAdmin={isAdmin} />
         <Outlet />
       </main>
     </div>

@@ -1,4 +1,5 @@
 const Setting = require('../models/Setting');
+const Shop = require('../models/Shop');
 const { publicPath, removeUpload } = require('../middleware/upload');
 
 exports.get = async (_req, res) => {
@@ -13,6 +14,8 @@ exports.update = async (req, res) => {
   if (req.file) settings.logo = publicPath(req.file);
   else if (removeLogo) settings.logo = '';
   await settings.save();
+  // Keep the subscriber record's name in step with the shop profile.
+  if (fields.shopName && req.shop && fields.shopName !== req.shop.name) await Shop.updateOne({ _id: req.shop._id }, { $set: { name: fields.shopName } });
   if (oldLogo && oldLogo !== settings.logo) removeUpload(oldLogo);
   res.json({ success: true, data: settings, message: 'Settings saved' });
 };
