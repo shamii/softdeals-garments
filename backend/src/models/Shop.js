@@ -34,6 +34,7 @@ const shopSchema = new mongoose.Schema(
     plan: { type: String, enum: Object.keys(PLANS), default: 'monthly' },
     currentPeriodEnd: Date, // the subscription is active until this moment
     isDemo: { type: Boolean, default: false },
+    demoSeeded: { type: Boolean, default: false }, // demo shop: sample data fully created
     isActive: { type: Boolean, default: true }, // the platform owner can suspend a shop
     slug: { type: String, unique: true, sparse: true }, // fixed ids for built-in shops ('demo', 'default')
     payments: [paymentSchema],

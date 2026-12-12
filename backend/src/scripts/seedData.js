@@ -45,29 +45,47 @@ async function ensureAdmin({ name, email, password, shopName = 'My Garment Shop'
   return { user, created: true };
 }
 
-async function seedDemo(admin, log = console.log) {
-  if (await Product.exists({})) {
+/**
+ * Sample products, customers and a month of sales for the current shop.
+ * `resume`: carry on a run that was cut short (the demo shop on serverless) instead of
+ * skipping a shop that already has products. Stops after `deadline` (ms timestamp);
+ * returns true once everything exists.
+ */
+async function seedDemo(admin, log = console.log, { resume = false, deadline = Infinity } = {}) {
+  if (!resume && (await Product.exists({}))) {
     log('[seed] products already exist, skipping demo data');
-    return;
+    return true;
   }
+  const outOfTime = () => Date.now() > deadline;
   await Setting.findOneAndUpdate(
     { key: 'shop' },
     { $set: { tagline: 'Style that fits your story', address: '12, MG Road, Near City Mall, Bengaluru - 560001', phone: '+91 98765 43210', email: 'hello@softdeals.in', gstin: '29ABCDE1234F1Z5' } },
     { upsert: true, setDefaultsOnInsert: true }
   );
 
-  const products = [];
+  let added = 0;
   for (const [name, category, brand, size, color, purchasePrice, sellingPrice, discount, quantity] of DEMO_PRODUCTS) {
-    products.push(await createProduct({ name, category, brand, size, color, purchasePrice, sellingPrice, discount, quantity, lowStockThreshold: 5, description: `${brand} ${name} in ${color}.` }, admin));
+    if (await Product.exists({ name, size, color })) continue;
+    if (outOfTime()) return false;
+    await createProduct({ name, category, brand, size, color, purchasePrice, sellingPrice, discount, quantity, lowStockThreshold: 5, description: `${brand} ${name} in ${color}.` }, admin);
+    added++;
   }
-  const customers = await Customer.insertMany(DEMO_CUSTOMERS.map(([name, mobile]) => ({ name, mobile })));
+  const known = new Set((await Customer.find({}, 'mobile').lean()).map((c) => c.mobile));
+  const missing = DEMO_CUSTOMERS.filter(([, mobile]) => !known.has(mobile));
+  if (missing.length) await Customer.insertMany(missing.map(([name, mobile]) => ({ name, mobile })));
+  const customers = await Customer.find({ mobile: { $in: DEMO_CUSTOMERS.map(([, m]) => m) } }).sort({ _id: 1 });
 
   // A month of history so the dashboard and reports have something to show.
+  // Bills are made in a fixed order, so a resumed run skips the ones already made.
+  const alreadyMade = resume ? await Sale.countDocuments({}) : 0;
   const methods = ['CASH', 'UPI', 'UPI', 'CARD', 'CASH'];
   let made = 0;
+  let slot = 0;
   for (let daysAgo = 27; daysAgo >= 0; daysAgo--) {
     const billsToday = 1 + ((daysAgo * 7) % 3);
     for (let b = 0; b < billsToday; b++) {
+      if (slot++ < alreadyMade) continue;
+      if (outOfTime()) return false;
       const fresh = await Product.find({ isDeleted: false, quantity: { $gt: 6 } });
       if (!fresh.length) break;
       const picks = [fresh[(daysAgo + b) % fresh.length], fresh[(daysAgo * 3 + b + 1) % fresh.length]].filter((p, i, arr) => arr.findIndex((x) => x.id === p.id) === i);
@@ -92,7 +110,8 @@ async function seedDemo(admin, log = console.log) {
       made++;
     }
   }
-  log(`[seed] demo data: ${products.length} products, ${customers.length} customers, ${made} sales`);
+  log(`[seed] demo data: ${added} products, ${missing.length} customers, ${made} sales added`);
+  return true;
 }
 
 module.exports = { ensureAdmin, seedDemo };

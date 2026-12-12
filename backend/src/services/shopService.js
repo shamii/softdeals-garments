@@ -3,7 +3,6 @@ const mongoose = require('mongoose');
 const Shop = require('../models/Shop');
 const User = require('../models/User');
 const Setting = require('../models/Setting');
-const Product = require('../models/Product');
 const { Counter, initCounters, counterId } = require('../models/Counter');
 const ApiError = require('../utils/ApiError');
 const { runAsShop, runUnscoped } = require('../utils/tenant');
@@ -88,6 +87,8 @@ let demoReady;
  * with sample products, customers and sales the first time someone uses it.
  * Demo users have random passwords: they sign in only through /auth/demo.
  */
+const DEMO_SEED_BUDGET_MS = 12000;
+
 function ensureDemoShop() {
   if (!demoReady) {
     demoReady = (async () => {
@@ -106,13 +107,16 @@ function ensureDemoShop() {
           if (e?.code !== 11000) throw e;
         });
       }
-      await runAsShop(shop._id, async () => {
-        if (!(await Product.exists({}))) {
+      if (!shop.demoSeeded) {
+        // Serverless functions are cut off after 30 s and a full seed takes longer on a
+        // cloud database, so each login seeds for a while and the next one carries on.
+        const done = await runAsShop(shop._id, async () => {
           const { seedDemo } = require('../scripts/seedData');
           const admin = await User.findOne({ email: DEMO_USERS.admin.email });
-          await seedDemo(admin, () => {});
-        }
-      });
+          return seedDemo(admin, () => {}, { resume: true, deadline: Date.now() + DEMO_SEED_BUDGET_MS });
+        });
+        if (done) await Shop.updateOne({ _id: shop._id }, { $set: { demoSeeded: true } });
+      }
       return shop;
     })().finally(() => {
       demoReady = undefined; // shares one run between concurrent requests; later calls re-check (cheap)
