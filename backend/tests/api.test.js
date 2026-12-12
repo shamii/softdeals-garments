@@ -442,6 +442,78 @@ for (const mode of ['replset', 'standalone']) {
       await d(request(app).put('/api/auth/password')).send({ currentPassword: 'x', newPassword: 'Another123' }).expect(403);
     });
 
+    it('super admin: grace days, suspension and offers, but no shop data', async () => {
+      const owner = (await request(app).post('/api/auth/login').send({ email: 'owner@platform.com', password: 'Secret123' }).expect(200)).body;
+      const o = (r) => r.set('Authorization', `Bearer ${owner.token}`);
+
+      // No products, bills, inventory, customers or reports for the platform owner.
+      for (const path of ['/api/products', '/api/sales', '/api/inventory/movements', '/api/inventory/summary', '/api/customers', '/api/reports/dashboard', '/api/reports/sales?period=daily', '/api/offers']) {
+        await o(request(app).get(path)).expect(403);
+      }
+      await o(request(app).post('/api/sales')).send({ items: [] }).expect(403);
+      const list = (await o(request(app).get('/api/platform/shops')).expect(200)).body;
+      for (const field of ['products', 'sales', 'salesRevenue']) assert.ok(!(field in list.data[0]), `platform list must not show ${field}`);
+
+      // A new shop that has not paid is locked; grace days open it.
+      const fourth = (await request(app).post('/api/auth/signup').send({ shopName: 'Fourth Shop', ownerName: 'Zoya', email: 'zoya@fourth.com', phone: '9000000004', password: 'Secret123' }).expect(201)).body;
+      const z = (r) => r.set('Authorization', `Bearer ${fourth.token}`);
+      await z(request(app).get('/api/products')).expect(402);
+      const shopUrl = `/api/platform/shops/${fourth.shop._id}`;
+      await o(request(app).patch(shopUrl)).send({ graceDays: 0 }).expect(400);
+      await o(request(app).patch(shopUrl)).send({ graceDays: 3, suspend: 'two actions' }).expect(400);
+      const graced = (await o(request(app).patch(shopUrl)).send({ graceDays: 3, note: 'asked on call' }).expect(200)).body.data;
+      assert.equal(graced.status, 'grace');
+      assert.equal(graced.daysLeft, 3);
+      assert.match(graced.activity[0].note, /3 grace days.*asked on call/);
+      assert.equal((await z(request(app).get('/api/auth/me')).expect(200)).body.shop.status, 'grace');
+      await z(request(app).get('/api/products')).expect(200);
+      await o(request(app).patch(shopUrl)).send({ removeGrace: true }).expect(200);
+      await z(request(app).get('/api/products')).expect(402);
+
+      // Suspension blocks sign-in and shows the reason; reactivation restores it.
+      await o(request(app).patch(shopUrl)).send({ suspend: 'x' }).expect(400);
+      await o(request(app).patch(shopUrl)).send({ suspend: 'Payment dispute' }).expect(200);
+      const blocked = await request(app).post('/api/auth/login').send({ email: 'zoya@fourth.com', password: 'Secret123' }).expect(403);
+      assert.match(blocked.body.message, /suspended: Payment dispute/);
+      await z(request(app).get('/api/billing/status')).expect(403);
+      await o(request(app).patch(shopUrl)).send({ reactivate: true }).expect(200);
+      await request(app).post('/api/auth/login').send({ email: 'zoya@fourth.com', password: 'Secret123' }).expect(200);
+      const demoShop = list.data.find((s) => s.isDemo);
+      if (demoShop) await o(request(app).patch(`/api/platform/shops/${demoShop._id}`)).send({ graceDays: 5 }).expect(400);
+
+      // An offer reaches only its recipients and cuts the price at checkout.
+      const shops = (await o(request(app).get('/api/platform/shops')).expect(200)).body.data;
+      const second = shops.find((s) => s.name === 'Second Shop');
+      const neha = (await request(app).post('/api/auth/login').send({ email: 'neha@second.com', password: 'Secret123' }).expect(200)).body;
+      await o(request(app).post('/api/platform/offers')).send({ title: 'Yearly deal', message: '20% off yearly', audience: 'selected', shopIds: [], validDays: 7 }).expect(400);
+      await authed(request(app).post('/api/platform/offers')).send({ title: 'Yearly deal', message: '20% off yearly', audience: 'all', validDays: 7 }).expect(403);
+      const sentOffer = (await o(request(app).post('/api/platform/offers')).send({ title: 'Yearly deal', message: 'Get 20% off the yearly plan this week.', discountPercent: 20, plans: ['yearly'], audience: 'selected', shopIds: [fourth.shop._id], validDays: 7 }).expect(201)).body;
+      assert.equal(sentOffer.data.recipients, 1);
+      assert.equal((await z(request(app).get('/api/billing/offers')).expect(200)).body.data.length, 1);
+      assert.equal((await request(app).get('/api/billing/offers').set('Authorization', `Bearer ${neha.token}`).expect(200)).body.data.length, 0);
+      const st = (await z(request(app).get('/api/billing/status')).expect(200)).body.data;
+      assert.deepEqual(st.plans.map((p) => p.price), [499, 1299, 3999]);
+
+      // Grace then payment: the paid plan replaces the grace days.
+      await o(request(app).patch(shopUrl)).send({ graceDays: 2 }).expect(200);
+      const order = (await z(request(app).post('/api/billing/order')).send({ plan: 'yearly' }).expect(200)).body.data;
+      assert.equal(order.amount, 399900);
+      const paid = (await z(request(app).post('/api/billing/verify')).send({ orderId: order.orderId }).expect(200)).body.data;
+      assert.equal(paid.status, 'active');
+      assert.equal(paid.graceUntil, null);
+      const history = (await z(request(app).get('/api/billing/status')).expect(200)).body.data.payments;
+      assert.equal(history[0].amount, 3999);
+      assert.equal(history[0].listPrice, 4999);
+      const offers = (await o(request(app).get('/api/platform/offers')).expect(200)).body.data;
+      assert.equal(offers[0].redeemed, 1);
+      assert.equal(offers[0].redeemedAmount, 3999);
+
+      await o(request(app).post(`/api/platform/offers/${sentOffer.data._id}/end`)).expect(200);
+      assert.equal((await z(request(app).get('/api/billing/offers')).expect(200)).body.data.length, 0);
+      assert.equal((await z(request(app).get('/api/billing/status')).expect(200)).body.data.plans[2].price, 4999);
+      assert.ok(second);
+    });
+
     it('logout invalidates the token', async () => {
       await authed(request(app).post('/api/auth/logout')).expect(200);
       await authed(request(app).get('/api/auth/me')).expect(401);

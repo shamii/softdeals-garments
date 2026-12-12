@@ -1,4 +1,4 @@
-import { Check, Crown } from 'lucide-react';
+import { Check, Crown, Tag } from 'lucide-react';
 import { cx } from './ui';
 
 export const PLANS = [
@@ -12,11 +12,14 @@ export const FEATURES = ['Unlimited products & bills', 'POS billing, A4 & therma
 const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
 const perMonth = (p) => Math.round(p.price / p.months);
 
-/** Three selectable plan cards. `action(plan)` renders an optional button inside each card. */
-export default function PlanCards({ value, onChange, action, current }) {
+/**
+ * Three selectable plan cards. `action(plan)` renders an optional button inside each card.
+ * `plans`: prices for this shop from the server (with offer discounts); defaults to list prices.
+ */
+export default function PlanCards({ value, onChange, action, current, plans = PLANS }) {
   return (
     <div className="grid gap-4 md:grid-cols-3" role="radiogroup" aria-label="Subscription plan">
-      {PLANS.map((p) => {
+      {plans.map((p) => {
         const selected = value === p.id;
         return (
           <div
@@ -45,7 +48,13 @@ export default function PlanCards({ value, onChange, action, current }) {
               <p className="text-sm font-bold tracking-wide text-ink-500 uppercase">{p.name}</p>
               <span className={cx('grid size-5 place-items-center rounded-full border-2', selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-ink-200')}>{selected && <Check className="size-3" />}</span>
             </div>
+            {p.offer && (
+              <span className="mt-3 flex w-fit items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-600">
+                <Tag className="size-3" /> {p.offer.discountPercent}% OFF · {p.offer.title}
+              </span>
+            )}
             <p className="mt-3 text-3xl font-extrabold text-ink-900">
+              {p.listPrice > p.price && <span className="mr-2 text-lg font-semibold text-ink-300 line-through">{inr(p.listPrice)}</span>}
               {inr(p.price)}
               <span className="text-sm font-medium text-ink-400"> / {p.months === 1 ? 'month' : `${p.months} months`}</span>
             </p>

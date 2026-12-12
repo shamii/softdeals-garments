@@ -117,14 +117,19 @@ Each garment shop is a separate **subscriber**. A shop sees only its own product
 | Yearly | ₹4,999 (save 17%) | 12 months |
 
 - **Sign up:** `/signup`. Choose a plan, enter the shop and login details, then pay with Razorpay. The shop opens as soon as the payment is verified (HMAC signature check on the server).
-- **Renew or change plan:** `/subscription`. Paying early adds the new period after the current one. When a plan ends, the shop's data is kept but locked (the API answers `402 SUBSCRIPTION_REQUIRED`) until it is renewed.
+- **Renew or change plan:** `/subscription`. Paying early adds the new period after the current one. A reminder shows in the last 7 days. When a plan (and any grace days) ends, the shop's data is kept but locked (the API answers `402 SUBSCRIPTION_REQUIRED`) until it is renewed.
 - **Razorpay keys:**
   - Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `backend/.env`, and on Vercel.
   - Without them, checkout runs in **test mode**: payments are marked as paid without charging. Add the keys before going live.
-- **Platform owner:**
+- **Super admin (platform owner):**
   - Set `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD`. The account is created on startup.
-  - Sign in with it to reach `/platform`: every shop, plan, expiry, payments and usage, plus "+1 month" and "Suspend" actions.
-  - It cannot open any shop's data.
+  - Sign in with it to reach `/platform`, the only page it can open.
+  - **Subscribers:** every shop with its plan, status (active, grace, pending, expired, suspended), valid-till date, payments and user count. Filters include "ending within 7 days".
+  - **Grace days:** "Manage" → give 1 to 90 free days. They start when the plan (or an earlier grace) ends. The shop keeps working with a "grace period" banner, and the grace ends as soon as the shop pays.
+  - **Extend:** add 1, 3 or 12 months for an offline or complimentary payment.
+  - **Suspend:** a reason is required. The shop's users are signed out and see the reason at sign-in. Their data is kept, and "Reactivate" restores access. Every action is logged on the shop with who did it.
+  - **Offers:** send a message, with an optional % discount on chosen plans, to all subscribers, a status group, or selected shops, valid for 3 to 90 days. Recipients see it as a banner in their app and on the Subscription page. The discount is applied automatically at checkout. The list shows how many shops paid with each offer, and an offer can be ended early.
+  - No products, bills, inventory, customers or reports: the API refuses all shop data to this account (403), and the subscriber list shows no shop business figures.
 - **Demo:** the quick demo buttons on the login page open a shared demo shop with sample data, separate from every real shop.
 - **Existing data:** on the first start after the upgrade, data from before subscriptions moves into one shop ("default"), active for 12 months.
 - **Isolation:**

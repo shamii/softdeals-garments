@@ -37,7 +37,7 @@ async function protect(req, res, next) {
 
     const shop = user.shop && (await Shop.findById(user.shop));
     if (!shop) throw ApiError.unauthorized('Your shop account was not found');
-    if (!shop.isActive) throw ApiError.forbidden('This shop account is suspended. Contact support.');
+    if (!shop.isActive) throw ApiError.forbidden(Shop.suspendedMessage(shop));
     req.shop = shop;
     runAsShop(shop._id, () => next());
   } catch (err) {
@@ -53,7 +53,7 @@ const requireRole =
 /** Shop data routes need an active (paid, unexpired) subscription. */
 function requireSubscription(req, _res, next) {
   if (!req.shop) return next(ApiError.forbidden('This account has no shop'));
-  if (req.shop.status !== 'active') {
+  if (!Shop.CAN_USE.includes(req.shop.status)) {
     return next(new ApiError(402, req.shop.status === 'pending' ? 'Choose a plan and complete payment to start using your shop.' : 'Your subscription has expired. Renew your plan to continue.', undefined, 'SUBSCRIPTION_REQUIRED'));
   }
   next();

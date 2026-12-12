@@ -173,5 +173,25 @@ module.exports = {
   demoLogin: z.object({ role: z.enum(['admin', 'staff']) }),
   billingOrder: z.object({ plan: z.enum(['monthly', 'quarterly', 'yearly']) }),
   billingVerify: z.object({ orderId: z.string().trim().min(1).max(80), paymentId: z.string().trim().max(80).optional(), signature: z.string().trim().max(200).optional() }),
-  platformShopUpdate: z.object({ extendMonths: z.coerce.number().int().min(1).max(36).optional(), isActive: z.boolean().optional() }),
+  platformShopUpdate: z
+    .object({
+      graceDays: z.coerce.number().int().min(1, 'Give at least 1 day').max(90, 'At most 90 grace days at a time').optional(),
+      removeGrace: z.literal(true).optional(),
+      extendMonths: z.coerce.number().int().min(1).max(36).optional(),
+      suspend: z.string().trim().min(3, 'Give a reason for the suspension').max(200).optional(),
+      reactivate: z.literal(true).optional(),
+      note: z.string().trim().max(120).optional(),
+    })
+    .refine((b) => ['graceDays', 'removeGrace', 'extendMonths', 'suspend', 'reactivate'].filter((k) => b[k] !== undefined).length === 1, 'Choose exactly one action'),
+  platformOffer: z
+    .object({
+      title: z.string().trim().min(3, 'Enter a title').max(80),
+      message: z.string().trim().min(5, 'Enter a message').max(600),
+      discountPercent: z.coerce.number().int().min(0).max(90).default(0),
+      plans: z.array(z.enum(['monthly', 'quarterly', 'yearly'])).max(3).default([]),
+      audience: z.enum(['all', 'active', 'grace', 'expired', 'pending', 'selected']),
+      shopIds: z.array(z.string().regex(/^[a-f\d]{24}$/i, 'Invalid shop')).max(1000).default([]),
+      validDays: z.coerce.number().int().min(1).max(365),
+    })
+    .refine((b) => b.audience !== 'selected' || b.shopIds.length > 0, { message: 'Pick at least one shop', path: ['shopIds'] }),
 };

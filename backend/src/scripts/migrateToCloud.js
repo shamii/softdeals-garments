@@ -52,7 +52,7 @@ async function uploadFile(publicPath, put) {
   }
 
   // 2. Indexes (unique product codes, invoice numbers, emails, mobiles ...).
-  const models = ['Counter', 'Customer', 'OfferCampaign', 'Product', 'Sale', 'Setting', 'Shop', 'StockMovement', 'User'];
+  const models = ['Counter', 'Customer', 'OfferCampaign', 'PlatformOffer', 'Product', 'Sale', 'Setting', 'Shop', 'StockMovement', 'User'];
   for (const m of models) {
     require(`../models/${m}`); // registers the model and its schema
     await dst.model(m, mongoose.model(m).schema).createIndexes();

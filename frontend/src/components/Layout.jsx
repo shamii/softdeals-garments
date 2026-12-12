@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, Boxes, ClipboardList, CreditCard, FlaskConical, LayoutGrid, LogOut, Menu, MessageCircle, Receipt, Settings, Shirt, ShoppingCart, TriangleAlert, Users, X } from 'lucide-react';
+import { BarChart3, Boxes, ClipboardList, CreditCard, FlaskConical, Gift, LayoutGrid, LogOut, Menu, MessageCircle, Receipt, Settings, Shirt, ShoppingCart, TriangleAlert, Users, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
-import { fileUrl } from '../api/client';
+import api, { fileUrl } from '../api/client';
 import { cx } from './ui';
 
 const NAV = [
@@ -86,6 +86,21 @@ function PlanBanner({ shop, isAdmin }) {
       </div>
     );
   }
+  if (shop.status === 'grace') {
+    return (
+      <div className="no-print mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800">
+        <TriangleAlert className="size-4" />
+        Your plan has ended. You have <b>{shop.daysLeft} grace {shop.daysLeft === 1 ? 'day' : 'days'}</b> left (until {new Date(shop.accessUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}).
+        {isAdmin ? (
+          <NavLink to="/subscription" className="font-semibold underline">
+            Renew now →
+          </NavLink>
+        ) : (
+          ' Ask your admin to renew.'
+        )}
+      </div>
+    );
+  }
   if (shop.status !== 'active' || shop.daysLeft > 7) return null;
   return (
     <div className="no-print mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -98,6 +113,65 @@ function PlanBanner({ shop, isAdmin }) {
       ) : (
         ' Ask your admin to renew.'
       )}
+    </div>
+  );
+}
+
+const DISMISSED_KEY = 'sd_dismissed_offers';
+const dismissedOffers = () => {
+  try {
+    return JSON.parse(localStorage.getItem(DISMISSED_KEY)) || [];
+  } catch {
+    return [];
+  }
+};
+
+/** Offers from Soft Deals (the platform owner) to this shop. Admins only: they pay for the plan. */
+function OfferBanner({ shop, isAdmin }) {
+  const { pathname } = useLocation();
+  const [offers, setOffers] = useState([]);
+  const [hidden, setHidden] = useState(dismissedOffers);
+  const shopId = shop?._id;
+  const show = Boolean(shopId) && isAdmin && !shop.isDemo;
+
+  useEffect(() => {
+    if (!show) return undefined;
+    let alive = true;
+    api
+      .get('/billing/offers')
+      .then((r) => alive && setOffers(r.data.data))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [show, shopId]);
+
+  const offer = offers.find((o) => !hidden.includes(o._id));
+  if (!show || !offer || pathname === '/subscription') return null;
+  const dismiss = () => {
+    const next = [...hidden, offer._id].slice(-50);
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify(next));
+    setHidden(next);
+  };
+  return (
+    <div className="no-print mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-gradient-to-r from-rose-50 to-violet-50 px-4 py-3 text-sm">
+      <Gift className="mt-0.5 size-5 shrink-0 text-rose-500" />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-ink-900">
+          {offer.title}
+          {offer.discountPercent > 0 && <span className="ml-2 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white">{offer.discountPercent}% OFF</span>}
+        </p>
+        <p className="mt-0.5 whitespace-pre-line text-ink-600">{offer.message}</p>
+        <p className="mt-1 text-xs text-ink-400">
+          Valid till {new Date(offer.validUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} ·{' '}
+          <NavLink to="/subscription" className="font-semibold text-blue-600 underline">
+            {offer.discountPercent > 0 ? 'Use this offer →' : 'View plans →'}
+          </NavLink>
+        </p>
+      </div>
+      <button type="button" onClick={dismiss} className="rounded-lg p-1 text-ink-400 hover:bg-white hover:text-ink-700" aria-label="Dismiss offer">
+        <X className="size-4" />
+      </button>
     </div>
   );
 }
@@ -208,6 +282,7 @@ export default function Layout() {
 
       <main className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <PlanBanner shop={shop} isAdmin={isAdmin} />
+        <OfferBanner shop={shop} isAdmin={isAdmin} />
         <Outlet />
       </main>
     </div>

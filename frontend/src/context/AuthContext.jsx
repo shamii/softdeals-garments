@@ -82,7 +82,7 @@ export function AuthProvider({ children }) {
       replaceToken,
       isAdmin: user?.role === 'admin',
       isOwner: user?.role === 'superadmin',
-      subscribed: shop?.status === 'active',
+      subscribed: ['active', 'grace'].includes(shop?.status),
     }),
     [user, shop, settings, booting, login, signup, demoLogin, refreshShop, logout, replaceToken]
   );

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const Shop = require('../models/Shop');
+const PlatformOffer = require('../models/PlatformOffer');
 const ApiError = require('../utils/ApiError');
 const { env } = require('../config/env');
 
@@ -24,19 +25,32 @@ async function razorpayCreateOrder({ amountPaise, receipt, notes }) {
   return body;
 }
 
+/** Prices for a shop: each plan with the best live platform offer applied. */
+async function pricesFor(shopId) {
+  const offers = await PlatformOffer.liveFor(shopId);
+  return Object.values(PLANS).map((plan) => {
+    const best = offers.filter((o) => o.coversPlan(plan.id)).sort((a, b) => b.discountPercent - a.discountPercent)[0];
+    const price = best ? Math.max(1, Math.round((plan.price * (100 - best.discountPercent)) / 100)) : plan.price;
+    return { ...plan, listPrice: plan.price, price, offer: best ? { _id: best._id, title: best.title, discountPercent: best.discountPercent, validUntil: best.validUntil } : null };
+  });
+}
+
 /** Start a payment for `plan`: a Razorpay order (or a test order). */
 async function createOrder(shop, planId) {
-  const plan = PLANS[planId];
-  if (!plan) throw ApiError.badRequest('Unknown plan');
+  if (!PLANS[planId]) throw ApiError.badRequest('Unknown plan');
   if (shop.isDemo) throw ApiError.forbidden('The demo shop cannot buy a plan. Sign up to create your own shop.');
+  const plan = (await pricesFor(shop._id)).find((p) => p.id === planId);
 
   const test = isTestMode();
   const receipt = `sd_${shop._id.toString().slice(-8)}_${Date.now()}`;
   const order = test
     ? { id: `order_test_${crypto.randomBytes(8).toString('hex')}` }
-    : await razorpayCreateOrder({ amountPaise: plan.price * 100, receipt, notes: { shopId: shop._id.toString(), plan: plan.id } });
+    : await razorpayCreateOrder({ amountPaise: plan.price * 100, receipt, notes: { shopId: shop._id.toString(), plan: plan.id, ...(plan.offer && { offer: plan.offer._id.toString() }) } });
 
-  await Shop.updateOne({ _id: shop._id }, { $push: { payments: { plan: plan.id, amount: plan.price, orderId: order.id, mode: test ? 'test' : 'razorpay', status: 'created' } } });
+  await Shop.updateOne(
+    { _id: shop._id },
+    { $push: { payments: { plan: plan.id, amount: plan.price, listPrice: plan.listPrice, offer: plan.offer?._id, orderId: order.id, mode: test ? 'test' : 'razorpay', status: 'created' } } }
+  );
 
   return {
     mode: test ? 'test' : 'razorpay',
@@ -85,6 +99,7 @@ async function verifyPayment(shop, { orderId, paymentId, signature }) {
       $set: {
         plan: payment.plan,
         currentPeriodEnd: end,
+        graceUntil: null, // a paid plan replaces any grace days
         'payments.$.status': 'paid',
         'payments.$.paymentId': paymentId || `pay_test_${Date.now()}`,
         'payments.$.paidAt': new Date(),
@@ -97,4 +112,4 @@ async function verifyPayment(shop, { orderId, paymentId, signature }) {
   return updated || Shop.findById(fresh._id);
 }
 
-module.exports = { createOrder, verifyPayment, isTestMode, PLANS };
+module.exports = { createOrder, verifyPayment, pricesFor, isTestMode, PLANS };

@@ -70,6 +70,8 @@ const shopSummary = (shop) =>
     status: shop.status,
     daysLeft: shop.daysLeft,
     currentPeriodEnd: shop.currentPeriodEnd,
+    graceUntil: shop.status === 'grace' ? shop.graceUntil : null,
+    accessUntil: shop.accessUntil,
     isDemo: shop.isDemo,
   };
 

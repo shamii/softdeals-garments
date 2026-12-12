@@ -40,11 +40,15 @@ router.use(protect);
 router.get('/billing/status', requireRole('admin', 'staff'), h(billing.status));
 router.post('/billing/order', adminOnly, validate({ body: s.billingOrder }), h(billing.order));
 router.post('/billing/verify', adminOnly, validate({ body: s.billingVerify }), h(billing.verify));
+router.get('/billing/offers', requireRole('admin', 'staff'), h(billing.offers));
 
-// ---------- Platform owner ----------
+// ---------- Platform owner (subscribers, plans and offers; never shop data) ----------
 const ownerOnly = requireRole('superadmin');
 router.get('/platform/shops', ownerOnly, h(platform.shops));
 router.patch('/platform/shops/:id', ownerOnly, validate({ params: idParams, body: s.platformShopUpdate }), h(platform.update));
+router.get('/platform/offers', ownerOnly, h(platform.offers));
+router.post('/platform/offers', ownerOnly, validate({ body: s.platformOffer }), h(platform.createOffer));
+router.post('/platform/offers/:id/end', ownerOnly, validate({ params: idParams }), h(platform.endOffer));
 
 // Shop profile: readable without a plan (the app header shows the shop name).
 router.get('/settings', requireRole('admin', 'staff'), h(settings.get));

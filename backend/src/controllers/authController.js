@@ -18,7 +18,7 @@ exports.login = async (req, res) => {
   }
   const shop = user.shop ? await Shop.findById(user.shop) : null;
   if (user.role !== 'superadmin' && !shop) throw ApiError.unauthorized('Your shop account was not found');
-  if (shop && !shop.isActive) throw ApiError.forbidden('This shop account is suspended. Contact support.');
+  if (shop && !shop.isActive) throw ApiError.forbidden(Shop.suspendedMessage(shop));
   user.lastLoginAt = new Date();
   await user.save();
   res.json(await session(user, shop));
