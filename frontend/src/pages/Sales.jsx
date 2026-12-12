@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ReceiptText, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, ReceiptText, X } from 'lucide-react';
 import { useApi, useDebounce } from '../hooks';
-import { Badge, Button, EmptyState, ErrorState, Input, Loading, PageHeader, Pagination, SearchInput, Select } from '../components/ui';
+import { Badge, Button, EmptyState, ErrorState, Loading, PageHeader, Pagination, SearchInput, Segmented, Select } from '../components/ui';
 import { PAYMENT_LABELS, date, isoDate, money, number, time } from '../utils/format';
 
 const PRESETS = {
@@ -13,6 +13,12 @@ const PRESETS = {
     return [isoDate(new Date(n.getFullYear(), n.getMonth(), 1)), isoDate()];
   },
 };
+const PRESET_OPTIONS = [
+  { value: 'all', label: 'All time' },
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: 'Last 7 days' },
+  { value: 'month', label: 'This month' },
+];
 
 export default function Sales() {
   const navigate = useNavigate();
@@ -32,41 +38,47 @@ export default function Sales() {
     setPage(1);
   };
   const filtered = q || from || to || status || paymentMethod;
+  // Which quick range matches the chosen dates ('' = a custom range).
+  const activePreset = !from && !to ? 'all' : Object.keys(PRESETS).find((k) => PRESETS[k]().join() === [from, to].join()) || '';
 
   return (
     <div>
       <PageHeader title="Sales & invoices" subtitle="Every bill, searchable and printable" actions={<Button icon={ReceiptText} onClick={() => navigate('/pos')}>New bill</Button>} />
 
       <div className="card">
-        <div className="flex flex-col gap-3 border-b border-ink-100 p-4 xl:flex-row xl:items-center">
-          <SearchInput value={search} onChange={(v) => (setSearch(v), setPage(1))} placeholder="Invoice no, customer, mobile or product code" className="xl:w-80" />
-          <div className="flex flex-wrap items-center gap-2">
-            <Input type="date" value={from} max={to || undefined} onChange={(e) => (setFrom(e.target.value), setPage(1))} className="w-40" aria-label="From date" />
-            <span className="text-ink-400">to</span>
-            <Input type="date" value={to} min={from || undefined} onChange={(e) => (setTo(e.target.value), setPage(1))} className="w-40" aria-label="To date" />
-            {['today', 'week', 'month'].map((k) => (
-              <Button key={k} size="sm" variant="ghost" onClick={() => preset(k)}>
-                {{ today: 'Today', week: '7 days', month: 'This month' }[k]}
-              </Button>
-            ))}
+        <div className="space-y-3 border-b border-ink-100 p-4">
+          {/* Row 1: search + filters */}
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <SearchInput value={search} onChange={(v) => (setSearch(v), setPage(1))} placeholder="Search invoice no, customer, mobile or product code" className="min-w-0 flex-1" />
+            <div className="grid grid-cols-2 gap-3 md:flex">
+              <Select value={paymentMethod} onChange={(e) => (setPaymentMethod(e.target.value), setPage(1))} className="md:w-40" aria-label="Payment method">
+                <option value="">All payments</option>
+                {Object.entries(PAYMENT_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </Select>
+              <Select value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} className="md:w-40" aria-label="Status">
+                <option value="">All status</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="CANCELLED">Cancelled</option>
+              </Select>
+            </div>
           </div>
-          <div className="flex gap-2 xl:ml-auto">
-            <Select value={paymentMethod} onChange={(e) => (setPaymentMethod(e.target.value), setPage(1))} className="w-36">
-              <option value="">All payments</option>
-              {Object.entries(PAYMENT_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
-            <Select value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} className="w-36">
-              <option value="">All status</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
-            </Select>
+
+          {/* Row 2: date range */}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <Segmented value={activePreset} onChange={(k) => (k === 'all' ? (setFrom(''), setTo(''), setPage(1)) : preset(k))} options={PRESET_OPTIONS} className="self-start overflow-x-auto" />
+            <div className="flex items-center gap-2 rounded-xl border border-ink-100 bg-white py-1 pr-1 pl-3 sm:self-start">
+              <CalendarDays className="size-4 shrink-0 text-ink-400" />
+              <input type="date" value={from} max={to || undefined} onChange={(e) => (setFrom(e.target.value), setPage(1))} className="h-9 min-w-0 rounded-lg px-2 text-sm text-ink-800 outline-none hover:bg-ink-50 focus:bg-ink-50" aria-label="From date" />
+              <ArrowRight className="size-4 shrink-0 text-ink-300" />
+              <input type="date" value={to} min={from || undefined} onChange={(e) => (setTo(e.target.value), setPage(1))} className="h-9 min-w-0 rounded-lg px-2 text-sm text-ink-800 outline-none hover:bg-ink-50 focus:bg-ink-50" aria-label="To date" />
+            </div>
             {filtered && (
-              <Button variant="ghost" size="md" icon={X} onClick={() => (setSearch(''), setFrom(''), setTo(''), setStatus(''), setPaymentMethod(''), setPage(1))}>
-                Clear
+              <Button variant="ghost" size="sm" icon={X} className="self-start lg:ml-auto lg:self-center" onClick={() => (setSearch(''), setFrom(''), setTo(''), setStatus(''), setPaymentMethod(''), setPage(1))}>
+                Clear filters
               </Button>
             )}
           </div>

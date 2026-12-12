@@ -26,6 +26,49 @@ function initials(name = '') {
     .toUpperCase();
 }
 
+/** Current time, refreshed every second. */
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+/** Blue ribbon hanging from the top centre of the header, with today's date and a live clock. */
+function DateRibbon() {
+  const now = useNow();
+  const day = now.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const time = now.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+  return (
+    <>
+      {/* Smaller screens: plain text, the ribbon would collide with the header buttons */}
+      <p className="hidden text-sm text-ink-400 sm:block xl:hidden">{day}</p>
+      <div className="pointer-events-none absolute top-0 left-[calc(50%-5rem)] hidden -translate-x-1/2 xl:block" aria-label={`${day}, ${time}`}>
+        {/* Curled ends of the ribbon */}
+        <span className="absolute top-0 -left-5 h-4 w-8 rounded-tl-[100%] bg-gradient-to-br from-sky-600 to-blue-900" />
+        <span className="absolute top-0 -right-5 h-4 w-8 rounded-tr-[100%] bg-gradient-to-bl from-sky-600 to-blue-900" />
+        <div className="relative flex h-[60px] flex-col items-center justify-center gap-0.5 rounded-b-[2.25rem] bg-gradient-to-b from-sky-400 via-sky-500 to-blue-600 px-12 text-center text-white shadow-[0_10px_20px_-8px_rgba(2,132,199,0.7)]">
+          <span className="absolute inset-x-6 top-0 h-px bg-white/40" />
+          <p className="text-sm leading-tight font-semibold tracking-wide whitespace-nowrap drop-shadow-sm">{day}</p>
+          <p className="num text-xs leading-tight font-medium text-sky-50/90">{time}</p>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export default function Layout() {
   const { user, settings, logout, isAdmin } = useAuth();
   const [open, setOpen] = useState(false);
@@ -115,11 +158,8 @@ export default function Layout() {
         <button className="rounded-lg p-2 text-ink-600 hover:bg-ink-100 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
           <Menu className="size-5" />
         </button>
-        <p className="hidden text-sm text-ink-400 sm:block">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+        <DateRibbon />
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          <NavLink to="/pos" className="hidden h-10 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-brand-700 sm:inline-flex">
-            <ShoppingCart className="size-4" /> New Bill
-          </NavLink>
           <NavLink to="/inventory?tab=low" className="grid size-10 place-items-center rounded-xl border border-ink-100 text-ink-600 hover:bg-ink-50" title="Low stock">
             <ClipboardList className="size-4" />
           </NavLink>

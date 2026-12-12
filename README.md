@@ -220,6 +220,18 @@ Calculation: line gross = rate × qty → minus item discount → minus bill dis
 
 ---
 
+## Mobile app (Android and iOS)
+
+`mobile/` contains a React Native (Expo) app with the same features as the website: billing with barcode scanning, invoices as PDF, products, inventory, customers, reports, WhatsApp offers and settings. It uses the same API.
+
+```bash
+cd mobile && npm install && npx expo start   # scan the QR code with Expo Go
+```
+
+See [mobile/README.md](mobile/README.md) for building installable apps with EAS.
+
+---
+
 ## Deployment
 
 **Single server (simplest).** Build the frontend and let Express serve it:
