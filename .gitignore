@@ -11,3 +11,6 @@ backend/uploads/*
 .env*
 !.env.example
 !**/.env.example
+
+# Expo local state
+.expo/
